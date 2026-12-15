@@ -12,6 +12,8 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
+import json5
+
 from voicechanger import ROOT
 from voicechanger.catalogue import BOARDS, assemble, firmware
 from voicechanger.demos import demos
@@ -26,6 +28,12 @@ RENDERER = Path(
 )
 
 
+def manifest(name: str) -> dict:
+    """Read a preset as editable data before validation."""
+    path = ROOT / "voices" / name / "voice.json5"
+    return json5.loads(path.read_text(encoding="utf-8"))
+
+
 class VoiceTest(unittest.TestCase):
     """Test preset validation and catalogue output without a Teensy."""
 
@@ -34,9 +42,9 @@ class VoiceTest(unittest.TestCase):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.directory = Path(work.name)
-        self.path = self.directory / "example" / "voice.json"
+        self.path = self.directory / "example" / "voice.json5"
         self.path.parent.mkdir()
-        self.doc = json.loads((ROOT / "voices/foundry/voice.json").read_text())
+        self.doc = manifest("foundry")
         self.doc["id"] = self.path.parent.name
 
     def test_new_voice_only_needs_a_manifest(self) -> None:
@@ -59,7 +67,7 @@ class VoiceTest(unittest.TestCase):
             "voicechanger::Metallic{voicechanger::Metallic::Preset{"
             "52.0f, {79, 41}, {0.5f, -0.25f}}}",
         )
-        choir = Voice.read(ROOT / "voices/choir/voice.json")
+        choir = Voice.read(ROOT / "voices/choir/voice.json5")
         self.assertIsInstance(choir.engine, SpectralEngine)
         self.assertIn("spectral::Chord", choir.expression)
         self.assertIn("spectral::SmoothBass", choir.expression)
@@ -67,7 +75,7 @@ class VoiceTest(unittest.TestCase):
 
     def test_spectral_recipe(self) -> None:
         """Combine independent choices without registering a new voice in code."""
-        doc = json.loads((ROOT / "voices/choir/voice.json").read_text())
+        doc = manifest("choir")
         doc.update(id="example", name="Example")
         doc["parameters"].update(
             carrier={"type": "cluster", "frequenciesHz": [110, 220, 330]},
@@ -88,7 +96,7 @@ class VoiceTest(unittest.TestCase):
 
     def test_spectral_limits(self) -> None:
         """Reject unsafe frequencies, missing settings and unknown components."""
-        doc = json.loads((ROOT / "voices/choir/voice.json").read_text())
+        doc = manifest("choir")
         for change in [
             {"carrier": {"type": "noise", "frequenciesHz": []}},
             {"carrier": {"type": "chord", "frequenciesHz": [100, 150, 200]}},
@@ -113,18 +121,29 @@ class VoiceTest(unittest.TestCase):
         self.assertEqual(tags["propertyName"], "engine")
         for voice in catalogue():
             self.assertIn(voice.engine_tag, tags["mapping"])
-            doc = json.loads((ROOT / "voices" / voice.id / "voice.json").read_text())
+            doc = manifest(voice.id)
             self.assertEqual(voice.model_dump(mode="json", by_alias=True), doc)
             self.assertEqual(voice.preset()["parameters"], doc["parameters"])
 
+    def test_comments_preserve_the_generated_voice(self) -> None:
+        """Only the settings affect the renderer and firmware."""
+        self.doc["description"] = "A // or /* inside a string is text."
+        text = json.dumps(self.doc)
+        self.path.write_text(text)
+        original = catalogue(self.directory)
+        self.path.write_text("// Keep the buzz low.\n" + text[:-1] + ", /* done */ }")
+        annotated = catalogue(self.directory)
+        self.assertEqual(annotated, original)
+        self.assertEqual(host_header(annotated), host_header(original))
+
     def test_duplicate_parameters(self) -> None:
-        """Reject duplicate keys before the JSON parser discards one value."""
+        """Reject duplicate keys before the JSON5 parser discards one value."""
         self.doc["parameters"]["ringHz"] = 52
         text = json.dumps(self.doc).replace(
-            '"ringHz": 52', '"ringHz": 10, "ringHz": 52'
+            '"ringHz": 52', '"ringHz": 10, /* another value */ ringHz: 52'
         )
         self.path.write_text(text)
-        with self.assertRaisesRegex(ValueError, "duplicate key 'ringHz'"):
+        with self.assertRaisesRegex(ValueError, 'Duplicate key "ringHz"'):
             Voice.read(self.path)
 
     def test_layered_voice(self) -> None:
@@ -164,11 +183,11 @@ class VoiceTest(unittest.TestCase):
         for voice, headers, budget in [
             (PASSTHROUGH, {"PassThrough.h"}, "passthrough"),
             (
-                Voice.read(ROOT / "voices/foundry/voice.json"),
+                Voice.read(ROOT / "voices/foundry/voice.json5"),
                 {"Metallic.h"},
                 "engine:metallic",
             ),
-            (Voice.read(ROOT / "voices/choir/voice.json"), spectral, "choir"),
+            (Voice.read(ROOT / "voices/choir/voice.json5"), spectral, "choir"),
         ]:
             with self.subTest(voice=voice.id):
                 sketch = self.directory / voice.id
@@ -183,7 +202,7 @@ class VoiceTest(unittest.TestCase):
     def test_distinct_budgets(self) -> None:
         """Prevent a pipeline ID from selecting a shared engine budget."""
         for preset in ("foundry", "pitch-up", "pitch-down", "vocoder", "chorus"):
-            voice = Voice.read(ROOT / "voices" / preset / "voice.json")
+            voice = Voice.read(ROOT / "voices" / preset / "voice.json5")
             self.assertEqual(voice.size_budget, f"engine:{voice.engine_tag}")
             self.doc.update(
                 id=voice.engine_tag.replace("_", "-"),
@@ -198,7 +217,7 @@ class VoiceTest(unittest.TestCase):
         """Share headers across layers and omit processors with zero gain."""
         layers = []
         for preset in ("foundry", "choir", "foundry"):
-            source = json.loads((ROOT / "voices" / preset / "voice.json").read_text())
+            source = manifest(preset)
             stage = {"effect": source["engine"], **source["parameters"]}
             layers.append({"gain": 0.25, "stages": [stage]})
         self.doc.update(engine="pipeline", parameters={"layers": layers})
@@ -226,7 +245,7 @@ class VoiceTest(unittest.TestCase):
             ("vocoder", {"Vocoder.cpp", "Vocoder.h", "VocoderProcessor.h"}),
         ]:
             with self.subTest(preset=preset):
-                voice = Voice.read(ROOT / "voices" / preset / "voice.json")
+                voice = Voice.read(ROOT / "voices" / preset / "voice.json5")
                 sketch = self.directory / voice.id
                 stage_sketch(sketch, voice)
                 self.assertEqual({path.name for path in voice.engine.sources()}, files)
@@ -252,7 +271,7 @@ class VoiceTest(unittest.TestCase):
                 self.subTest(preset=preset, invalid=invalid),
                 self.assertRaises(ValueError),
             ):
-                doc = json.loads((ROOT / "voices" / preset / "voice.json").read_text())
+                doc = manifest(preset)
                 doc["parameters"].update(invalid)
                 MANIFEST.validate_python(doc)
 
@@ -296,7 +315,7 @@ class VoiceTest(unittest.TestCase):
                 doc["parameters"].update(changes)
                 self.path.write_text(json.dumps(doc))
                 Voice.read(self.path)
-        spectral = json.loads((ROOT / "voices/choir/voice.json").read_text())
+        spectral = manifest("choir")
         spectral["id"] = self.path.parent.name
         for key, value in [("gateDbfs", -97), ("attackMs", -1), ("releaseMs", 5001)]:
             doc = copy.deepcopy(spectral)

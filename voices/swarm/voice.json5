@@ -10,6 +10,7 @@
     "attackMs": 2,
     "releaseMs": 22,
     "gateDbfs": -51,
+    // Two notes wobble in opposite directions. The third moves more slowly.
     "carrier": {
       "type": "cluster",
       "frequenciesHz": [
@@ -18,7 +19,10 @@
         347
       ]
     },
+    // Move the vowel sounds up two frequency bands to brighten the buzz.
     "bands": "shift",
+    // Pulse the buzz 37 times a second. Keep the consonants steady so the
+    // flutter leaves the words clear.
     "mix": {
       "type": "pulse",
       "wet": 0.93,

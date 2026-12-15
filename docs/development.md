@@ -55,8 +55,9 @@ build/soak/stock_audio_tests --soak
 ## Python tools
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
-The [voicechanger package](../voicechanger/) uses Python 3.9 or later and
-Pydantic 2 to validate voice manifests. CMake uses `uv run --locked` from
+The [voicechanger package](../voicechanger/) uses Python 3.9 or later.
+It reads voice manifests with `json5` and validates them with Pydantic 2.
+CMake uses `uv run --locked` from
 the repository root to generate the presets and run the Python tests.
 uv selects a compatible Python and installs the dependencies from
 [`uv.lock`](../uv.lock) into `.venv` on the first run.

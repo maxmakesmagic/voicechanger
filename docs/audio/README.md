@@ -50,7 +50,7 @@ The renderer keeps the original output levels.
 
 The vocoder's input gate prevents the source recording's low-level noise floor
 from holding the synthetic carrier open between spoken phrases.
-The [vocoder preset](../../voices/vocoder/voice.json) mixes noise into the
+The [vocoder preset](../../voices/vocoder/voice.json5) mixes noise into the
 carrier to keep consonants clear.
 
 The renderer reads mono 44.1 kHz PCM16 WAV files in 128-sample blocks.

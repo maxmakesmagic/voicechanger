@@ -7,6 +7,8 @@
   "engineVersion": 1,
   "description": "Raise the pitch of speech by 25%.",
   "parameters": {
+    // Multiply each frequency by 1.25. A 200 Hz note rises to 250 Hz
+    // while the words keep their timing.
     "ratio": 1.25
   }
 }

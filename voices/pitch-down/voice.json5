@@ -7,6 +7,8 @@
   "engineVersion": 1,
   "description": "Lower the pitch of speech by 20%.",
   "parameters": {
+    // Multiply each frequency by 0.8. A 200 Hz note drops to 160 Hz
+    // while the words keep their timing.
     "ratio": 0.8
   }
 }

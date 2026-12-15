@@ -10,6 +10,7 @@
     "attackMs": 2,
     "releaseMs": 22,
     "gateDbfs": -51,
+    // A gently drifting D minor chord takes on the sound of your vowels.
     "carrier": {
       "type": "chord",
       "frequenciesHz": [
@@ -19,7 +20,9 @@
         349.23
       ]
     },
+    // Keep the last strong vowel through a final S or T, then let it fade.
     "bands": "hold",
+    // The live voice turns the chord down. Pause to let the chord come forward.
     "mix": {
       "type": "duck",
       "wet": 1.52,
