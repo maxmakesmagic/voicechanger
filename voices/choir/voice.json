@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "choir",
+  "name": "Choir",
+  "revision": 1,
+  "engine": "choir",
+  "engineVersion": 1,
+  "description": "Four voices sing each word in a D minor chord.",
+  "parameters": {
+    "attackMs": 2,
+    "releaseMs": 48,
+    "gateDbfs": -51
+  }
+}

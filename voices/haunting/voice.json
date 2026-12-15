@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "haunting",
+  "name": "Haunting",
+  "revision": 1,
+  "engine": "haunting",
+  "engineVersion": 1,
+  "description": "A whisper repeats the end of a phrase after a pause.",
+  "parameters": {
+    "attackMs": 2,
+    "releaseMs": 22,
+    "gateDbfs": -51
+  }
+}

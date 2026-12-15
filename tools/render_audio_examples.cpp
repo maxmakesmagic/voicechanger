@@ -3,6 +3,8 @@
 #include "PitchShiftFFT.h"
 #include "StereoChorus.h"
 #include "Vocoder.h"
+#include "StockVoice.h"
+#include "VoicePresets.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -56,6 +58,8 @@ void printUsage(const char *program)
 {
   std::cerr
     << "Usage:\n"
+    << "  " << program << " voices\n"
+    << "  " << program << " voice ID INPUT OUTPUT\n"
     << "  " << program << " pitch --ratio R INPUT OUTPUT\n"
     << "  " << program
     << " chorus --delay-ms D --depth-ms D --rate-hz R --wet W INPUT OUTPUT\n"
@@ -257,17 +261,53 @@ voicechanger::wav::AudioData renderChorus(
   return result;
 }
 
-void validateVocoderOwnership(std::size_t completedBlocks)
+template <typename Effect>
+voicechanger::wav::AudioData renderMono(
+  Effect &effect,
+  const voicechanger::wav::AudioData &input,
+  bool includeTail = false)
 {
-  if (AudioStream::channelTransmissionCount(0) != completedBlocks ||
-      AudioStream::channelTransmissionCount(1) != 0U ||
-      AudioStream::transmissionCount() != completedBlocks ||
-      AudioStream::releaseCount() != completedBlocks ||
-      AudioStream::ownershipErrorCount() != 0U ||
-      AudioStream::hasOutstandingBlocks()) {
-    throw std::runtime_error(
-      "vocoder violated AudioStream block ownership while rendering");
+  AudioStreamStateGuard streamState;
+  // Leave time for a delayed reply, then wait for 100 ms of digital silence.
+  // Oracle can sustain a chord well past the end of the spoken phrase.
+  constexpr std::size_t quietSamples = kRequiredSampleRate / 10;
+  const std::size_t tail = includeTail ? 2 * kRequiredSampleRate : 0;
+  if (input.samples.size() > std::numeric_limits<std::size_t>::max() - tail) {
+    throw std::runtime_error("input is too long to include the voice tail");
   }
+  std::size_t count = input.samples.size() + tail;
+  voicechanger::wav::AudioData result{kRequiredSampleRate, 1, {}};
+  result.samples.reserve(roundUpToBlock(count));
+  for (std::size_t offset = 0; offset < count; offset += AUDIO_BLOCK_SAMPLES) {
+    audio_block_t block{};
+    if (offset < input.samples.size()) {
+      const auto available = input.samples.size() - offset;
+      std::copy_n(input.samples.data() + offset,
+                  std::min<std::size_t>(available, AUDIO_BLOCK_SAMPLES), block.data);
+    }
+    AudioStream::queueTestInput(&block);
+    effect.update();
+    const auto *output = AudioStream::transmittedSnapshot(0);
+    const auto blocks = offset / AUDIO_BLOCK_SAMPLES + 1;
+    if (!output || AudioStream::channelTransmissionCount(0) != blocks ||
+        AudioStream::transmissionCount() != blocks ||
+        AudioStream::releaseCount() != blocks ||
+        AudioStream::ownershipErrorCount() || AudioStream::hasOutstandingBlocks()) {
+      throw std::runtime_error("mono effect violated AudioStream block ownership");
+    }
+    result.samples.insert(result.samples.end(), std::begin(output->data),
+                          std::end(output->data));
+    if (includeTail && result.samples.size() >= count &&
+        std::any_of(result.samples.end() - quietSamples, result.samples.end(),
+                    [](int16_t sample) { return sample != 0; })) {
+      if (count - input.samples.size() >= 60 * kRequiredSampleRate) {
+        throw std::runtime_error("voice did not fall silent after one minute");
+      }
+      count += quietSamples;
+    }
+  }
+  result.samples.resize(count);
+  return result;
 }
 
 voicechanger::wav::AudioData renderVocoder(
@@ -278,7 +318,6 @@ voicechanger::wav::AudioData renderVocoder(
   float noiseMix,
   float gateThresholdDbfs)
 {
-  AudioStreamStateGuard streamState;
   AudioEffectVocoder effect;
   if (!effect.configure(carrierHz,
                         attackMs,
@@ -292,48 +331,30 @@ voicechanger::wav::AudioData renderVocoder(
       "0 dBFS");
   }
 
-  const std::size_t streamedSamples = roundUpToBlock(input.samples.size());
-  std::vector<std::int16_t> streamedOutput;
-  streamedOutput.reserve(streamedSamples);
-  std::size_t completedBlocks = 0;
-  for (std::size_t offset = 0; offset < streamedSamples;
-       offset += AUDIO_BLOCK_SAMPLES) {
-    audio_block_t block{};
-    if (offset < input.samples.size()) {
-      const std::size_t available = input.samples.size() - offset;
-      const std::size_t copyCount =
-        std::min<std::size_t>(AUDIO_BLOCK_SAMPLES, available);
-      std::copy_n(input.samples.begin() + static_cast<std::ptrdiff_t>(offset),
-                  copyCount,
-                  block.data);
-    }
+  return renderMono(effect, input);
+}
 
-    AudioStream::queueTestInput(&block);
-    effect.update();
-    ++completedBlocks;
-    const audio_block_t *output = AudioStream::transmittedSnapshot(0);
-    if (output == nullptr) {
-      throw std::runtime_error(
-        "vocoder did not transmit an output audio block");
-    }
-    streamedOutput.insert(streamedOutput.end(),
-                          std::begin(output->data),
-                          std::end(output->data));
-    validateVocoderOwnership(completedBlocks);
+void renderVoiceCommand(int argc, char **argv)
+{
+  if (argc != 5) {
+    throw UsageError("voice expects ID followed by INPUT and OUTPUT");
   }
 
-  if (input.samples.size() > streamedOutput.size()) {
-    throw std::runtime_error("vocoder did not produce enough output");
+  const auto input = voicechanger::wav::readPcm16(argv[3]);
+  requireMono44100(input);
+  if (input.samples.empty()) {
+    throw UsageError("voice needs a nonempty recording");
   }
-
-  voicechanger::wav::AudioData result;
-  result.sampleRate = kRequiredSampleRate;
-  result.channels = 1;
-  result.samples.assign(
-    streamedOutput.begin(),
-    streamedOutput.begin() +
-      static_cast<std::ptrdiff_t>(input.samples.size()));
-  return result;
+  const auto render = [&](auto engine) {
+    voicechanger::StockVoice<decltype(engine)> effect(engine);
+    // Keep replies and decays after the recording ends.
+    const auto output = renderMono(effect, input, true);
+    voicechanger::wav::writePcm16(argv[4], output);
+    std::cout << "Rendered " << argv[2] << " to " << argv[4] << '\n';
+  };
+  if (!renderVoice(argv[2], render)) {
+    throw UsageError("unknown voice '" + std::string(argv[2]) + "'");
+  }
 }
 
 void renderPitchCommand(int argc, char **argv)
@@ -418,7 +439,11 @@ int main(int argc, char **argv)
     }
 
     const std::string effect = argv[1];
-    if (effect == "pitch") {
+    if (effect == "voices" && argc == 2) {
+      std::cout << stockPresets << '\n';
+    } else if (effect == "voice") {
+      renderVoiceCommand(argc, argv);
+    } else if (effect == "pitch") {
       renderPitchCommand(argc, argv);
     } else if (effect == "chorus") {
       renderChorusCommand(argc, argv);

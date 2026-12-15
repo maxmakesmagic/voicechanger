@@ -57,6 +57,16 @@ function(voicechanger_configure_native_target target)
 endfunction()
 
 if(VOICECHANGER_BUILD_AUDIO_RENDERER)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  set(preset_header "${CMAKE_CURRENT_BINARY_DIR}/VoicePresets.h")
+  # Scan on each build so removed presets cannot survive in the renderer.
+  # The generator only rewrites the header if the contents change.
+  add_custom_target(
+    voice_presets
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/voices.py
+            ${preset_header}
+    BYPRODUCTS ${preset_header}
+    VERBATIM)
   add_executable(
     audio_example_renderer
     pitchshifter/PitchShiftFFT.cpp
@@ -65,12 +75,15 @@ if(VOICECHANGER_BUILD_AUDIO_RENDERER)
     tests/support/cmsis_fft_stub.cpp
     tools/WavFile.cpp
     tools/render_audio_examples.cpp)
+  add_dependencies(audio_example_renderer voice_presets)
 
   voicechanger_configure_native_target(
     audio_example_renderer
     pitchshifter
     chorus
     vocoder
+    stock
+    ${CMAKE_CURRENT_BINARY_DIR}
     tools)
 endif()
 
@@ -128,7 +141,8 @@ if(BUILD_TESTING)
 
   # Exercise the production vocoder, including its internally generated
   # carrier and block-to-STFT buffering, through AudioStream::update().
-  voicechanger_configure_native_target(vocoder_tests vocoder)
+  voicechanger_configure_native_target(vocoder_tests vocoder stock)
+  target_compile_definitions(vocoder_tests PRIVATE VOICECHANGER_COUNT_FFT)
 
   add_test(NAME vocoder_tests COMMAND vocoder_tests)
   set_tests_properties(
@@ -136,8 +150,19 @@ if(BUILD_TESTING)
     PROPERTIES
       TIMEOUT 60)
 
+  add_executable(voice_control_tests tests/test_voice_control.cpp)
+  voicechanger_configure_native_target(voice_control_tests stock)
+  add_test(NAME voice_control_tests COMMAND voice_control_tests)
+
   if(VOICECHANGER_BUILD_AUDIO_RENDERER)
-    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(
+      NAME stock_voices
+      COMMAND
+        ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_voices.py
+        $<TARGET_FILE:audio_example_renderer>)
+    set_tests_properties(stock_voices PROPERTIES TIMEOUT 180)
+
     add_test(
       NAME audio_examples_current
       COMMAND

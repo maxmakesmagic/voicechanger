@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "wraith",
+  "name": "Wraith",
+  "revision": 1,
+  "engine": "wraith",
+  "engineVersion": 1,
+  "description": "A breathy whisper follows your speech.",
+  "parameters": {
+    "attackMs": 2,
+    "releaseMs": 22,
+    "gateDbfs": -51
+  }
+}

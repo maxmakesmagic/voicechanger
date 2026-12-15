@@ -12,7 +12,42 @@
     },
     "vocoder": {
       "FLASH": 92156,
-      "RAM1": 115936,
+      "RAM1": 112864,
+      "RAM2": 18656
+    },
+    "stock-choir": {
+      "FLASH": 91132,
+      "RAM1": 111872,
+      "RAM2": 18656
+    },
+    "stock-haunting": {
+      "FLASH": 91132,
+      "RAM1": 114432,
+      "RAM2": 18656
+    },
+    "stock-metallic": {
+      "FLASH": 75772,
+      "RAM1": 76896,
+      "RAM2": 18656
+    },
+    "stock-oracle": {
+      "FLASH": 91132,
+      "RAM1": 111936,
+      "RAM2": 18656
+    },
+    "stock-passthrough": {
+      "FLASH": 73724,
+      "RAM1": 75872,
+      "RAM2": 18656
+    },
+    "stock-swarm": {
+      "FLASH": 91132,
+      "RAM1": 111872,
+      "RAM2": 18656
+    },
+    "stock-wraith": {
+      "FLASH": 90108,
+      "RAM1": 111840,
       "RAM2": 18656
     }
   },
@@ -28,8 +63,43 @@
       "RAM2": 18656
     },
     "vocoder": {
-      "FLASH": 94204,
-      "RAM1": 115936,
+      "FLASH": 93180,
+      "RAM1": 112864,
+      "RAM2": 18656
+    },
+    "stock-choir": {
+      "FLASH": 93180,
+      "RAM1": 112928,
+      "RAM2": 18656
+    },
+    "stock-haunting": {
+      "FLASH": 93180,
+      "RAM1": 115456,
+      "RAM2": 18656
+    },
+    "stock-metallic": {
+      "FLASH": 76796,
+      "RAM1": 76928,
+      "RAM2": 18656
+    },
+    "stock-oracle": {
+      "FLASH": 93180,
+      "RAM1": 112992,
+      "RAM2": 18656
+    },
+    "stock-passthrough": {
+      "FLASH": 74748,
+      "RAM1": 75904,
+      "RAM2": 18656
+    },
+    "stock-swarm": {
+      "FLASH": 93180,
+      "RAM1": 112928,
+      "RAM2": 18656
+    },
+    "stock-wraith": {
+      "FLASH": 92156,
+      "RAM1": 112896,
       "RAM2": 18656
     }
   }

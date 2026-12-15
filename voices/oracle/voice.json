@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "oracle",
+  "name": "Oracle",
+  "revision": 1,
+  "engine": "oracle",
+  "engineVersion": 1,
+  "description": "A chord holds the last vowel and fades away.",
+  "parameters": {
+    "attackMs": 2,
+    "releaseMs": 22,
+    "gateDbfs": -51
+  }
+}

@@ -134,6 +134,14 @@ void arm_rfft_fast_f32(arm_rfft_fast_instance_f32 *instance,
     throw std::invalid_argument("invalid fast RFFT input");
   }
 
+#ifdef VOICECHANGER_COUNT_FFT
+  if (inverse == 0) {
+    ++cmsis_test::forwardTransforms;
+  } else {
+    ++cmsis_test::inverseTransforms;
+  }
+#endif
+
   const std::size_t size = instance->fftLenRFFT;
   const std::size_t complexSize = size / 2;
   std::array<std::complex<float>, kMaximumFftSize> values;

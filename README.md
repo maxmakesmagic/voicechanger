@@ -1,12 +1,14 @@
 # Teensy voice changer
 
-This repository contains real-time voice effects for Teensy 4.x and the Teensy
-Audio Shield. Each effect lives in its own top-level Arduino sketch directory;
-the supporting test, CI, and editor configuration live in the folders described
-below.
+Build a wearable voice changer with a Teensy 4.0 or 4.1 and a PJRC Audio
+Shield. Each stock voice has a preview and a firmware image for each board.
+One image runs offline until you install another. The firmware still needs
+testing on the boards.
 
-Lossless before-and-after recordings are available in the [`docs/`](docs/)
-section below.
+See the [stock voice guide](voices/README.md) to build the catalogue or add
+a preset. The [installation guide](docs/install.html) covers wiring, Teensy
+Loader and recovery. The original pitch shifter, stereo chorus and vocoder
+sketches also work independently.
 
 ## [`pitchshifter/`](pitchshifter/)
 
@@ -80,7 +82,9 @@ retain the intelligibility of unvoiced consonants.
 
 - `vocoder.ino` configures the Audio Shield, signal path, vocoder controls, and
   runtime CPU/audio-memory reporting.
-- `Vocoder.h` and `Vocoder.cpp` implement the streaming AudioStream effect.
+- `Vocoder.h` and `Vocoder.cpp` connect the original effect to AudioStream.
+  `VocoderProcessor.h` implements the shared spectral processing.
+  `SpectralVoices.h` defines the five spectral character voices.
 - `VOCODER_CARRIER_HZ`, `VOCODER_ATTACK_MS`, `VOCODER_RELEASE_MS`,
   `VOCODER_NOISE_MIX`, and `VOCODER_GATE_DBFS` in `vocoder.ino` control the
   sound.
@@ -119,8 +123,8 @@ by the production pitch-shifter, chorus, and vocoder classes:
 | Vocoder | 110 Hz carrier, 2 ms attack, 35 ms release, 25% noise, -60 dBFS gate | [Listen/download](docs/audio/vocoder.wav?raw=1) |
 
 `docs/index.html` provides native audio controls. After every successful CI run
-on `main`, the workflow publishes the complete `docs/` directory to GitHub
-Pages. Enable it once in the repository settings by selecting **GitHub
+on `main`, the workflow publishes a copy of `docs/` with the generated
+stock voice catalogue and firmware to GitHub Pages. Enable it once in the repository settings by selecting **GitHub
 Actions** as the Pages build source. The WAV links above remain a fallback
 without Pages. [`docs/audio/README.md`](docs/audio/README.md) records the
 source, CC0 dedication, and original FLAC checksum. It also explains how to
@@ -131,6 +135,10 @@ sketch default because it is clearer on the source recording. Both presets run
 through the same production vocoder implementation.
 
 ## [`tests/`](tests/)
+
+The renderer and catalogue tests require Python 3.9 or later. The stock
+voice tests cover the manifests, playback, bypass, mute, cancellation of
+delayed sounds and the pairing of previews with board images.
 
 The native test targets compile the production effect implementations against
 small host implementations of the Teensy audio-block API and CMSIS DSP in

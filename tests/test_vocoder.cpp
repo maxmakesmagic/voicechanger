@@ -1,4 +1,6 @@
 #include "Vocoder.h"
+#include "SpectralVoices.h"
+#include "VoiceControl.h"
 
 #include <algorithm>
 #include <array>
@@ -723,6 +725,129 @@ void testAttackAndReleaseControlsChangeEnvelopeTiming()
                    slowEarlyTail / std::max(slowLateTail, 1.0e-12), 5.0));
 }
 
+template <typename Processor>
+Samples renderBlocks(Processor &processor, Samples samples)
+{
+  require(samples.size() % AUDIO_BLOCK_SAMPLES == 0, "incomplete test block");
+  for (std::size_t i = 0; i < samples.size(); i += AUDIO_BLOCK_SAMPLES) {
+    processor.processBlock(samples.data() + i);
+  }
+  return samples;
+}
+
+template <typename Voice>
+void testSpectralStreaming()
+{
+  Voice voice;
+  auto input = makeDeterministicInput(8192);
+  std::fill_n(input.begin(), AUDIO_BLOCK_SAMPLES, INT16_MAX);
+  std::fill_n(input.begin() + AUDIO_BLOCK_SAMPLES, AUDIO_BLOCK_SAMPLES, INT16_MIN);
+  const auto output = renderBlocks(voice, input);
+  require(rms(output, 4096, 4096) > 100, "the voice never produced speech");
+  require(std::all_of(output.begin(), output.end(), [](int sample) {
+    return std::abs(sample) <= 32000;
+  }), "the spectral mix exceeded the limiter bound");
+  voice.reset();
+  require(renderBlocks(voice, input) == output, "reset changed the output");
+  voice.reset();
+  const Samples silence(16384);
+  require(renderBlocks(voice, silence) == silence, "voice leaked after reset");
+}
+
+void testSpectralConfiguration()
+{
+  using voicechanger::Choir;
+  const auto input = makeTone(5, 14000, 8192);
+  Choir stockEnvelope(Choir::DEFAULT_ATTACK_MS, Choir::DEFAULT_RELEASE_MS,
+                      Choir::DEFAULT_GATE_THRESHOLD_DBFS);
+  const auto expected = renderBlocks(stockEnvelope, input);
+  Choir badAttack(std::numeric_limits<float>::quiet_NaN(), 30, -60);
+  Choir badRelease(5, -1, -60);
+  Choir badGate(5, 30, 1);
+  for (auto voice : {&badAttack, &badRelease, &badGate}) {
+    require(renderBlocks(*voice, input) == expected,
+            "invalid controls changed part of the fallback envelope");
+  }
+}
+
+void testChoirTransforms()
+{
+  voicechanger::Choir voice;
+  cmsis_test::forwardTransforms = cmsis_test::inverseTransforms = 0;
+  std::array<int16_t, AUDIO_BLOCK_SAMPLES> block{};
+  for (unsigned int hop = 0; hop < 8; ++hop) {
+    voice.processBlock(block.data());
+    require(cmsis_test::forwardTransforms == 2 * hop &&
+              cmsis_test::inverseTransforms == hop,
+            "Choir ran a transform before the next hop");
+    voice.processBlock(block.data());
+    require(cmsis_test::forwardTransforms == 2 * (hop + 1) &&
+              cmsis_test::inverseTransforms == hop + 1,
+            "Choir did not share one carrier transform across all notes");
+  }
+}
+
+template <typename Voice>
+Samples renderBurst(double bin, double amplitude)
+{
+  Voice voice;
+  auto samples = makeTone(bin, amplitude, 8192);
+  // About 186 ms of speech followed by two seconds of silence. This lets
+  // the reply finish and exposes a chord still ringing long after the gate.
+  samples.resize(98304, 0);
+  return renderBlocks(voice, samples);
+}
+
+void testHauntingReply()
+{
+  using voicechanger::Haunting;
+  const auto reply = renderBurst<Haunting>(5, 14000);
+  require(rms(reply, 0, 8192) > 1000, "Haunting delayed live speech");
+  require(rms(reply, 8192, 16384) == 0, "Haunting spoke before the pause");
+  // The reply reads a 128-hop history ring. Look for the original burst
+  // around 128 * 256 samples after it began.
+  require(rms(reply, 32768, 8192) > 1000, "Haunting never replied");
+  require(rms(reply, 53248, reply.size() - 53248) == 0, "Haunting retriggered");
+  const auto quiet = renderBurst<Haunting>(5, 200);
+  require(rms(quiet, 8192, quiet.size() - 8192) == 0,
+          "low-level room noise triggered a reply");
+}
+
+void testOracleHold()
+{
+  using voicechanger::Oracle;
+  const auto vowel = renderBurst<Oracle>(5, 14000);
+  const auto hiss = renderBurst<Oracle>(94, 14000);
+  const auto held = rms(vowel, 32768, 8192);
+  require(held > 1000 && rms(vowel, 81920, 8192) < held / 2,
+          "Oracle did not hold and decay a vowel");
+  require(rms(hiss, 32768, 8192) < 1, "Oracle held a sibilant");
+}
+
+template <typename Voice>
+void testInterruptVoice()
+{
+  const auto speech = makeTone(5, 14000, 8192);
+  for (auto mode : {voicechanger::OffMode::Bypass, voicechanger::OffMode::Mute}) {
+    Voice voice;
+    voicechanger::VoiceControl<Voice> control(voice, mode);
+    renderBlocks(control, speech);
+    control.setEnabled(false);
+    renderBlocks(control, Samples(2 * AUDIO_BLOCK_SAMPLES));
+    control.service();
+    const auto off = renderBlocks(control, speech);
+    const auto expected = mode == voicechanger::OffMode::Bypass
+                            ? speech : Samples(speech.size());
+    require(off == expected, "tail leaked while the voice was off");
+    control.setEnabled(true);
+    const Samples silence(65536);
+    require(renderBlocks(control, silence) == silence,
+            "a pending sound or bypassed speech escaped on resume");
+    require(renderBlocks(control, speech) != expected,
+            "the voice did not resume after the reset");
+  }
+}
+
 } // namespace
 
 int main()
@@ -747,6 +872,17 @@ int main()
      testCarrierPitchAndNoiseMixShapeTheSpectrum},
     {"attack and release timing",
      testAttackAndReleaseControlsChangeEnvelopeTiming},
+    {"spectral configuration fallback", testSpectralConfiguration},
+    {"Choir transform schedule", testChoirTransforms},
+    {"Choir streaming", testSpectralStreaming<voicechanger::Choir>},
+    {"Wraith streaming", testSpectralStreaming<voicechanger::Wraith>},
+    {"Swarm streaming", testSpectralStreaming<voicechanger::Swarm>},
+    {"Haunting streaming", testSpectralStreaming<voicechanger::Haunting>},
+    {"Oracle streaming", testSpectralStreaming<voicechanger::Oracle>},
+    {"Haunting reply", testHauntingReply},
+    {"Oracle hold", testOracleHold},
+    {"Haunting cancellation", testInterruptVoice<voicechanger::Haunting>},
+    {"Oracle cancellation", testInterruptVoice<voicechanger::Oracle>},
   };
 
   std::size_t failures = 0;

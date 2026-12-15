@@ -3,6 +3,13 @@
 
 #include <cstdint>
 
+#ifdef VOICECHANGER_COUNT_FFT
+namespace cmsis_test {
+inline unsigned int forwardTransforms = 0;
+inline unsigned int inverseTransforms = 0;
+} // namespace cmsis_test
+#endif
+
 using float32_t = float;
 
 enum arm_status {
