@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Install a voice on a Teensy</title>
+    <link rel="stylesheet" href="audio.css">
+  </head>
+  <body>
+    <nav><a href="voices.html">Stock voices</a></nav>
+    <main>
+      <h1>Install a voice</h1>
+      <p>Programming the board replaces its current firmware.
+        Keep a copy of any firmware you want to restore.</p>
+      <h2>Parts and wiring</h2>
+      <p>Use a Teensy 4.0 or 4.1, a
+        <a href="https://www.pjrc.com/store/teensy3_audio.html">Rev D or D2 Audio Shield</a>,
+        headers, a USB data cable, a wired electret microphone and a powered speaker
+        with a line input. A latching switch is optional.</p>
+      <ol>
+        <li>Disconnect power. Fit the shield according to the board pin labels.</li>
+        <li>Connect the microphone to MIC and GND on the shield.</li>
+        <li>Connect one line output and its ground to the speaker. Both outputs
+          carry the same mono signal. Keep the headphone jack separate.</li>
+        <li>If you use a switch, connect it between pin 2 and GND. Open selects the effect.
+          Closed passes the microphone through unchanged.</li>
+      </ol>
+      <h2>Program the board</h2>
+      <ol>
+        <li>Download the HEX file for your voice and board model.
+          Save the matching <a href="voices.html#passthrough">passthrough file</a> too.</li>
+        <li>Turn the speaker volume down and connect the Teensy by USB.</li>
+        <li>Open the voice file in <a href="https://www.pjrc.com/teensy/loader.html">Teensy Loader</a>.
+          Make sure that the filename ends in <code>teensy40.hex</code> for a 4.0
+          or <code>teensy41.hex</code> for a 4.1.</li>
+        <li>Enable Auto in Teensy Loader. Press the program button on the Teensy.
+          Wait for programming and reboot to finish.</li>
+        <li>Speak into the microphone and slowly raise the volume.
+          Keep the speaker pointed away from the microphone.</li>
+      </ol>
+      <p>The board runs the installed voice on USB power without a computer.
+        To change voices, repeat the programming steps with another image.</p>
+      <h2>Recovery</h2>
+      <p>If you fitted a switch, close it to hear dry speech. To remove
+        the effect, repeat the programming steps with the passthrough file.
+        If the board does not respond, use a USB data cable and press the
+        physical program button with Teensy Loader open.</p>
+    </main>
+  </body>
+</html>

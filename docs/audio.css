@@ -1,0 +1,151 @@
+:root {
+  color-scheme: light dark;
+  --page: #faf9f6;
+  --text: #24231f;
+  --rule: #deddd7;
+  --link: #00645e;
+  --font: system-ui, sans-serif;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #151918;
+    --text: #f0efeb;
+    --rule: #383e3c;
+    --link: #80d9cf;
+  }
+}
+
+html, body {
+  overflow-x: clip;
+}
+
+body {
+  max-width: 44rem;
+  margin: var(--space-lg) auto;
+  padding: 0 var(--space-md);
+  background: var(--page);
+  color: var(--text);
+  font: 1rem/1.5 var(--font);
+}
+
+h1, h2 {
+  min-width: 0;
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+h1 {
+  margin-bottom: var(--space-lg);
+  font-size: 1.75rem;
+}
+
+h2 {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+section {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-md);
+  padding: var(--space-sm) 0;
+  border-top: 1px solid var(--rule);
+}
+
+audio {
+  width: 100%;
+}
+
+a {
+  color: var(--link);
+  font-size: 0.875rem;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+a:active {
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 3px;
+}
+
+.skip-link {
+  position: absolute;
+  top: 0.25rem;
+}
+
+.skip-link:not(:focus) {
+  transform: translateY(-150%);
+}
+
+section a {
+  min-width: 3rem;
+  line-height: 3rem;
+  text-align: right;
+}
+
+footer {
+  border-top: 1px solid var(--rule);
+  padding-top: var(--space-md);
+}
+
+@media (max-width: 38rem) {
+  section {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  audio {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+nav, .downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+
+.voices section {
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: var(--space-sm);
+}
+
+.voices audio {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.voices section p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.voices .downloads {
+  margin: 0;
+}
+
+@media (max-width: 38rem) {
+  .voices .downloads {
+    grid-column: 1 / -1;
+  }
+
+  .voices section {
+    row-gap: var(--space-sm);
+    padding-bottom: 0;
+  }
+}

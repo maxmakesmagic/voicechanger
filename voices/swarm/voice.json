@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "swarm",
+  "name": "Swarm",
+  "revision": 1,
+  "engine": "swarm",
+  "engineVersion": 1,
+  "description": "A fluttering buzz shifts as you speak.",
+  "parameters": {
+    "attackMs": 2,
+    "releaseMs": 22,
+    "gateDbfs": -51
+  }
+}

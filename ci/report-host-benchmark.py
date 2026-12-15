@@ -6,10 +6,12 @@ import argparse
 import csv
 import math
 import os
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
+Workload = tuple[int, int, int]
+BenchmarkRow = tuple[float, float, float, float, float, str]
 
 EXPECTED_HEADER = [
     "ratio",
@@ -22,9 +24,7 @@ EXPECTED_HEADER = [
     "output_checksum",
 ]
 EXPECTED_RATIOS = (0.8, 1.0, 1.25)
-WORKLOAD_PATTERN = re.compile(
-    r"^blocks=(\d+) repetitions=(\d+) warmups=(\d+)$"
-)
+WORKLOAD_PATTERN = re.compile(r"^blocks=(\d+) repetitions=(\d+) warmups=(\d+)$")
 CHECKSUM_PATTERN = re.compile(r"^0x[0-9a-fA-F]{1,16}$")
 
 
@@ -32,7 +32,8 @@ class BenchmarkReportError(Exception):
     """The benchmark output does not satisfy the CI reporting contract."""
 
 
-def parse_args():
+def parse_args() -> argparse.Namespace:
+    """Read the benchmark file path and the expected workload."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("result", type=Path)
     parser.add_argument("--blocks", type=int, required=True)
@@ -41,7 +42,10 @@ def parse_args():
     return parser.parse_args()
 
 
-def parse_result(path, expected_workload):
+def parse_result(
+    path: Path, expected_workload: Workload
+) -> tuple[str, Workload, list[BenchmarkRow]]:
+    """Return the compiler, workload and timing rows for the expected pitch ratios."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError as error:
@@ -52,7 +56,8 @@ def parse_result(path, expected_workload):
     workload_match = WORKLOAD_PATTERN.fullmatch(lines[1])
     if not workload_match:
         raise BenchmarkReportError("malformed workload line")
-    actual_workload = tuple(int(value) for value in workload_match.groups())
+    blocks, repetitions, warmups = map(int, workload_match.groups())
+    actual_workload = (blocks, repetitions, warmups)
     if actual_workload != expected_workload:
         raise BenchmarkReportError(
             f"expected workload {expected_workload}, got {actual_workload}"
@@ -102,13 +107,16 @@ def parse_result(path, expected_workload):
     return lines[0].removeprefix("compiler="), actual_workload, parsed_rows
 
 
-def markdown_report(compiler, workload, rows):
+def markdown_report(compiler: str, workload: Workload, rows: list[BenchmarkRow]) -> str:
+    """Summarize the timing results and checksum for each pitch ratio."""
     blocks, repetitions, warmups = workload
     lines = [
         "### Host pitch-shift benchmark",
         "",
-        f"Compiler: `{compiler}`. Workload: {blocks:,} blocks, "
-        f"{repetitions} measured trials, {warmups} warm-ups.",
+        (
+            f"Compiler: `{compiler}`. Workload: {blocks:,} blocks, "
+            f"{repetitions} measured trials, {warmups} warm-ups."
+        ),
         "",
         "| Ratio | Median us/frame | MAD | p95 us/frame | Throughput | Checksum |",
         "|---:|---:|---:|---:|---:|---|",
@@ -121,14 +129,17 @@ def markdown_report(compiler, workload, rows):
     lines.extend(
         [
             "",
-            "Host timing is a trend report, not a blocking threshold; shared "
-            "runner load is not deterministic.",
+            (
+                "Host timing is a trend report, not a blocking threshold; shared "
+                "runner load is not deterministic."
+            ),
         ]
     )
     return "\n".join(lines) + "\n"
 
 
-def publish(report):
+def publish(report: str) -> None:
+    """Print the report and append it to the GitHub job summary if available."""
     print(report, end="", flush=True)
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
@@ -141,7 +152,8 @@ def publish(report):
             ) from error
 
 
-def main():
+def main() -> int:
+    """Publish the benchmark report only if the results are valid."""
     args = parse_args()
     try:
         compiler, workload, rows = parse_result(
