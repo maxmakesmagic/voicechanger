@@ -53,6 +53,10 @@ public:
 
   bool startIfTriggered(const SpeechFrame &speech)
   {
+    // Finish the envelope before accepting another trigger to avoid clicks.
+    if (left_ != 0) {
+      return false;
+    }
     if ((trigger_ == Trigger::Start && speech.started) ||
         (trigger_ == Trigger::End && speech.stopped) ||
         (trigger_ == Trigger::Onset && speech.onset)) {

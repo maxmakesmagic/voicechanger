@@ -138,6 +138,17 @@ void testHarmonic()
 template <class Stage>
 void testTriggers()
 {
+  // Stresses can arrive 80 ms apart. A second trigger must not cut off a
+  // longer burst, and the next trigger after it finishes must still work.
+  Stage sustained(200, Trigger::Onset);
+  SpeechFrame stress{};
+  stress.onset = true;
+  render(sustained, stress, 32);
+  auto reference = sustained;
+  require(render(sustained, stress, 40) == render(reference, {}, 40),
+          "retrigger interrupted an active burst");
+  require(!silent(render(sustained, stress, 1)), "lost the next burst");
+
   for (auto trigger : {Trigger::Start, Trigger::End, Trigger::Onset}) {
     Stage stage(20, trigger);
     for (auto event : {Trigger::Start, Trigger::End, Trigger::Onset}) {
