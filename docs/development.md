@@ -85,11 +85,11 @@ measured size and remaining space. Each budget uses the fully qualified
 board name, so measure a new baseline if you change the USB or optimization
 options.
 
-## Pitch shift benchmark
+## Benchmarks
 
-The [benchmark](../benchmarks/) streams the same broadband input through
-`update()` on each run. Keep the computer, compiler, flags and workload
-the same when comparing revisions.
+The [benchmarks](../benchmarks/) measure the production `update()` methods.
+Keep the computer, compiler, flags and workload the same when comparing
+revisions.
 
 ```sh
 cmake -S . -B build/benchmark \
@@ -98,10 +98,28 @@ cmake -S . -B build/benchmark \
   -DVOICECHANGER_ENABLE_SANITIZERS=OFF \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG"
-cmake --build build/benchmark --target pitch_shift_benchmark --parallel
+cmake --build build/benchmark --target stock_voice_benchmark pitch_shift_benchmark --parallel
+./build/benchmark/stock_voice_benchmark docs/audio/source.wav
 ./build/benchmark/pitch_shift_benchmark
 ```
 
+### Stock voices
+
+The stock benchmark reads the same presets as the renderer. To measure
+only some voices, append their IDs after the WAV path, for example
+`foundry choir`. The input must be a nonempty mono 44.1 kHz PCM16 WAV.
+The benchmark adds two seconds of silence for replies and held notes.
+It runs one warm-up and five timed passes. Each pass must produce the
+same samples and release every audio block.
+
+Each 128-sample block contributes its median time across the five passes.
+The table shows the mean and 99th percentile of those times in microseconds.
+Separate means for odd and even blocks show the extra work of the spectral
+transform on every second block. Use these numbers to compare host builds.
+
+### Pitch shift
+
+The pitch shifter processes the same broadband input on each run.
 For pitch ratios `0.8`, `1.0` and `1.25`, each trial measures the mean
 time per frame. The report gives the median, median absolute deviation,
 minimum and 95th percentile across trials. The throughput factor measures

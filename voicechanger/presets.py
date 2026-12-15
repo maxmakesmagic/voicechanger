@@ -222,6 +222,7 @@ def catalogue(directory: Path = ROOT / "voices") -> list[Voice]:
 def host_header(voices: list[Voice]) -> str:
     """Generate the renderer's preset list and voice selection code."""
     presets = json.dumps([v.preset() for v in voices], sort_keys=True)
+    ids = ", ".join(json.dumps(v.id) for v in voices)
     lines = [
         "#pragma once",
         '#include "Metallic.h"',
@@ -229,6 +230,7 @@ def host_header(voices: list[Voice]) -> str:
         "#include <string>",
         "",
         f'inline constexpr char stockPresets[] = R"json({presets})json";',
+        f"inline constexpr const char *stockVoiceIds[] = {{{ids}}};",
         "",
         "template <typename Render>",
         "bool renderVoice(const std::string &id, Render render)",

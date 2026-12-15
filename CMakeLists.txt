@@ -56,7 +56,7 @@ function(voicechanger_configure_native_target target)
   endif()
 endfunction()
 
-if(VOICECHANGER_BUILD_AUDIO_RENDERER)
+if(VOICECHANGER_BUILD_AUDIO_RENDERER OR VOICECHANGER_BUILD_BENCHMARKS)
   find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
   set(preset_header "${CMAKE_CURRENT_BINARY_DIR}/VoicePresets.h")
   # Scan on each build so removed presets cannot survive in the renderer.
@@ -67,6 +67,9 @@ if(VOICECHANGER_BUILD_AUDIO_RENDERER)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     BYPRODUCTS ${preset_header}
     VERBATIM)
+endif()
+
+if(VOICECHANGER_BUILD_AUDIO_RENDERER)
   add_executable(
     audio_example_renderer
     pitchshifter/PitchShiftFFT.cpp
@@ -186,4 +189,19 @@ if(VOICECHANGER_BUILD_BENCHMARKS)
     benchmarks/benchmark_pitch_shift.cpp)
 
   voicechanger_configure_native_target(pitch_shift_benchmark pitchshifter)
+
+  add_executable(
+    stock_voice_benchmark
+    benchmarks/benchmark_stock_voices.cpp
+    tests/support/cmsis_fft_stub.cpp
+    tools/WavFile.cpp)
+  add_dependencies(stock_voice_benchmark voice_presets)
+  voicechanger_configure_native_target(
+    stock_voice_benchmark stock vocoder tools ${CMAKE_CURRENT_BINARY_DIR})
+
+  if(BUILD_TESTING)
+    add_test(
+      NAME stock_voice_benchmark_smoke
+      COMMAND stock_voice_benchmark ${CMAKE_CURRENT_SOURCE_DIR}/docs/audio/source.wav foundry)
+  endif()
 endif()

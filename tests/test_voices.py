@@ -42,6 +42,7 @@ class VoiceTest(unittest.TestCase):
         self.path.write_text(json.dumps(self.doc))
         header = host_header(catalogue(self.directory))
         self.assertIn('id == "example"', header)
+        self.assertIn('stockVoiceIds[] = {"example"}', header)
         self.assertIn("90.0f", header)
 
     def test_create_variant(self) -> None:

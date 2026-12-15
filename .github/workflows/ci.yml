@@ -74,10 +74,10 @@ jobs:
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG"
 
-      - name: Build optimized benchmark
+      - name: Build optimized benchmarks
         run: >-
           cmake --build build-perf
-          --target pitch_shift_benchmark
+          --target pitch_shift_benchmark stock_voice_benchmark
           --parallel 2
 
       - name: Run and validate benchmark
@@ -93,12 +93,20 @@ jobs:
             --repetitions 9 \
             --warmups 2
 
-      - name: Upload benchmark result
+      - name: Benchmark all stock voices
+        run: |
+          set -o pipefail
+          ./build-perf/stock_voice_benchmark docs/audio/source.wav \
+            | tee build-perf/stock-voices.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark results
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: host-pitch-shift-benchmark-${{ github.run_attempt }}
-          path: build-perf/pitch-shift-benchmark.txt
+          name: host-benchmarks-${{ github.run_attempt }}
+          path: |
+            build-perf/pitch-shift-benchmark.txt
+            build-perf/stock-voices.md
           if-no-files-found: warn
           retention-days: 30
 
