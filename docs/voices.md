@@ -59,10 +59,22 @@ assembles the site. Only a successful build on `main` deploys it.
 
 ## Add a preset
 
-1. Copy a voice directory to `voices/<id>/`. Change the ID to match the directory.
-2. Give the voice a name, description and revision. Set all the parameters.
-3. Rebuild the renderer and listen to the new voice. Rebuild both boards and
-   the catalogue before distributing the files.
+Run `check` to list the available IDs. To make a variation of Foundry, give
+it a new ID and change the ring frequency.
+
+```sh
+uv run --locked -m voicechanger check
+uv run --locked -m voicechanger new bell --from foundry --set ringHz=90
+cmake --build build --target audio_example_renderer --parallel
+build/audio_example_renderer voice bell docs/audio/source.wav build/bell.wav
+```
+
+The command creates `voices/bell/voice.json` at revision 1. It derives the
+name from the ID and copies the source description unless you supply
+`--name` or `--description`. Repeat `--set` for more changes. Quote arrays
+such as `--set 'tapSamples=[65,31]'`. You can also edit the file directly.
+Run `check` after editing, then rebuild the renderer and listen to the result.
+Build both boards and the catalogue before distributing the files.
 
 A parameter change needs no C++ edits. Increase the revision when you change
 the sound of an existing voice. A new processing algorithm needs an engine

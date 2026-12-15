@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import ROOT
 
+MAX_MANIFEST_BYTES = 16384
 SPECTRAL = {
     "choir": "Choir",
     "wraith": "Wraith",
@@ -119,11 +120,16 @@ class Voice:
         """Load a voice from its manifest and validate the directory name."""
         if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
             raise ValueError("expected a regular voice.json file")
-        if path.stat().st_size > 16384:
+        if path.stat().st_size > MAX_MANIFEST_BYTES:
             raise ValueError("manifest exceeds 16 KiB")
-        doc = json.loads(
-            path.read_text(encoding="utf-8"), object_pairs_hook=unique_object
-        )
+        return cls.parse(path.read_text(encoding="utf-8"), path.parent.name)
+
+    @classmethod
+    def parse(cls, text: str, expected_id: str) -> Voice:
+        """Validate a manifest before using it or saving a new preset."""
+        if len(text.encode("utf-8")) > MAX_MANIFEST_BYTES:
+            raise ValueError("manifest exceeds 16 KiB")
+        doc = json.loads(text, object_pairs_hook=unique_object)
         fields(
             doc,
             "schema",
@@ -145,7 +151,7 @@ class Voice:
                 raise ValueError(f"expected nonempty {key}")
         if (
             not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", doc["id"])
-            or doc["id"] != path.parent.name
+            or doc["id"] != expected_id
             or doc["id"] == "passthrough"
         ):
             raise ValueError("id must match the directory and cannot be passthrough")
@@ -159,6 +165,33 @@ class Voice:
             doc["parameters"],
             initializer(doc["engine"], doc["parameters"]),
         )
+
+    def create_variant(
+        self,
+        directory: Path,
+        voice_id: str,
+        name: str,
+        description: str,
+        overrides: dict[str, object],
+    ) -> Path:
+        """Create a validated revision 1 preset without replacing existing files."""
+        manifest = {
+            "schema": 1,
+            "id": voice_id,
+            "name": name,
+            "revision": 1,
+            "engine": self.engine,
+            "engineVersion": self.engine_version,
+            "description": description,
+            "parameters": self.parameters | overrides,
+        }
+        text = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
+        voice = Voice.parse(text, voice_id)
+        path = directory / voice.id / "voice.json"
+        path.parent.mkdir()
+        with path.open("x", encoding="utf-8", newline="\n") as output:
+            output.write(text)
+        return path
 
 
 PASSTHROUGH = Voice(

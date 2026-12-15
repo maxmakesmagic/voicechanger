@@ -2,16 +2,19 @@
 
 import copy
 import hashlib
+import io
 import json
 import os
 import subprocess
 import tempfile
 import unittest
 import wave
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 from voicechanger import ROOT
+from voicechanger.__main__ import main
 from voicechanger.catalogue import BOARDS, assemble, firmware
 from voicechanger.presets import PASSTHROUGH, Voice, catalogue, host_header
 
@@ -40,6 +43,61 @@ class VoiceTest(unittest.TestCase):
         header = host_header(catalogue(self.directory))
         self.assertIn('id == "example"', header)
         self.assertIn("90.0f", header)
+
+    def test_create_variant(self) -> None:
+        """Only requested parameters change and the new revision starts at one."""
+        self.doc["revision"] = 5
+        self.path.write_text(json.dumps(self.doc))
+        args = [
+            "voicechanger",
+            "new",
+            "iron-bell",
+            "--from",
+            "example",
+            "--set",
+            "ringHz=90",
+            "--set",
+            "tapSamples=[65,31]",
+        ]
+        output = io.StringIO()
+        with patch("sys.argv", args), redirect_stdout(output):
+            main(self.directory)
+        variant = Voice.read(self.directory / "iron-bell/voice.json")
+        self.assertEqual(variant.name, "Iron Bell")
+        self.assertEqual(variant.revision, 1)
+        self.assertEqual(
+            variant.parameters,
+            self.doc["parameters"] | {"ringHz": 90, "tapSamples": [65, 31]},
+        )
+        self.assertEqual(json.loads(self.path.read_text()), self.doc)
+        with patch("sys.argv", ["voicechanger", "check"]), redirect_stdout(output):
+            main(self.directory)
+        self.assertIn("iron-bell r1 (metallic)", output.getvalue())
+
+    def test_invalid_variant_leaves_no_files(self) -> None:
+        """Reject duplicate IDs, path traversal and invalid parameters before writing."""
+        self.path.write_text(json.dumps(self.doc))
+        for arguments in (
+            ["example"],
+            ["../outside"],
+            ["passthrough"],
+            ["bell", "--name", " "],
+            ["bell", "--set", "unknown=90"],
+            ["bell", "--set", "feedback=[1,1]"],
+            ["bell", "--set", "ringHz=abc"],
+            ["bell", "--set", "ringHz=90", "--set", "ringHz=91"],
+        ):
+            args = ["voicechanger", "new", "--from", "example", *arguments]
+            with (
+                self.subTest(args=args),
+                patch("sys.argv", args),
+                redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as error,
+            ):
+                main(self.directory)
+            self.assertEqual(error.exception.code, 2)
+        self.assertEqual(list(self.directory.iterdir()), [self.path.parent])
+        self.assertEqual(json.loads(self.path.read_text()), self.doc)
 
     def test_reject_invalid_manifests(self) -> None:
         """Reject malformed, unsupported and unstable presets."""
