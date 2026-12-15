@@ -3,7 +3,7 @@
 A wearable voice changer for Teensy 4.0 and 4.1 with a PJRC Audio Shield.
 Each voice runs offline until you install another one.
 
-[Listen to the voices](https://maxmakesmagic.github.io/voicechanger/voices.html),
+[Listen to the voices](https://maxmakesmagic.github.io/voicechanger/),
 download the firmware for your board and follow the
 [installation guide](https://maxmakesmagic.github.io/voicechanger/install.html).
 
@@ -23,4 +23,4 @@ build/audio_example_renderer voice foundry docs/audio/source.wav build/foundry.w
 
 - [Add a voice or build the firmware](docs/voices.md)
 - [Run tests and benchmarks](docs/development.md)
-- [Compare the original recording and effects](https://maxmakesmagic.github.io/voicechanger/)
+- [Listen to individual effects](https://maxmakesmagic.github.io/voicechanger/effects.html)

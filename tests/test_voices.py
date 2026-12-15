@@ -386,14 +386,26 @@ class VoiceTest(unittest.TestCase):
         voices = json.loads((site / "voices.json").read_text())["voices"]
         self.assertEqual(len(voices), len(presets) + 1)
         self.assertEqual(voices[0]["name"], presets[0].name)
-        self.assertIn('href="voices.html"', (site / "index.html").read_text())
-        html = (site / "voices.html").read_text()
+        html = (site / "index.html").read_text()
+        self.assertLess(
+            html.index('id="passthrough"'), html.index(f'id="{presets[0].id}"')
+        )
+        self.assertNotIn('href="voices.html"', html)
+        legacy = (site / "voices.html").read_text()
+        self.assertNotIn("<audio", legacy)
+        self.assertIn('content="0; url=./"', legacy)
+        self.assertIn("location.hash", legacy)
         self.assertIn('aria-label="A &amp; &#34;B&#34;"', html)
         self.assertIn("&lt;script&gt;unsafe&lt;/script&gt;", html)
         self.assertNotIn("<script>", html)
         self.assertEqual(html.count("<audio controls"), len(voices))
         self.assertIn('href="effects.html"', html)
+        self.assertIn('href="install.html"', html)
+        install = (site / "install.html").read_text()
+        self.assertIn('href="./#passthrough"', install)
         effects = (site / "effects.html").read_text()
+        self.assertIn('href="./"', effects)
+        self.assertNotIn('href="voices.html"', effects)
         examples = demos(site / "effects.json")
         self.assertEqual(examples, demos())
         self.assertEqual(effects.count("<audio controls"), len(examples) + 1)
@@ -412,7 +424,8 @@ class VoiceTest(unittest.TestCase):
                 self.assertTrue(any(samples), demo.id)
                 self.assertNotEqual(samples, original, demo.id)
         for voice in voices:
-            self.assertIn(f'src="{voice["preview"]}"', html)
+            self.assertEqual(html.count(f'src="{voice["preview"]}"'), 1)
+            self.assertIn(f'href="{voice["preview"]}"', html)
             self.assertEqual({i["board"] for i in voice["images"]}, set(BOARDS))
             with wave.open(str(site / voice["preview"])) as preview:
                 stereo = voice["engine"] == "chorus" or voice["parameters"].get(
@@ -437,8 +450,7 @@ class VoiceTest(unittest.TestCase):
                 self.assertIn(f'download href="firmware/{image["file"]}"', html)
                 data = (site / "firmware" / image["file"]).read_bytes()
                 self.assertEqual(hashlib.sha256(data).hexdigest(), image["sha256"])
-        for name in ("index.html", "voices.html", "install.html", "SHA256SUMS"):
-            self.assertTrue((site / name).is_file(), name)
+        self.assertTrue((site / "SHA256SUMS").is_file())
         result = subprocess.run(
             [RENDERER, "voice", "unknown", site / "audio/source.wav", site / "out.wav"],
             check=False,

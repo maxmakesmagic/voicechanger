@@ -52,14 +52,21 @@ h2 {
 
 section {
   display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: var(--space-md);
+  gap: var(--space-sm) var(--space-md);
   padding: var(--space-sm) 0;
   border-top: 1px solid var(--rule);
 }
 
+section p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 audio {
+  grid-column: 1 / -1;
+  grid-row: 2;
   width: 100%;
 }
 
@@ -102,45 +109,22 @@ footer {
   padding-top: var(--space-md);
 }
 
-@media (max-width: 38rem) {
-  section {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  audio {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
-}
-
 nav, .downloads {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-md);
+}
+
+nav {
   margin-bottom: var(--space-md);
 }
 
-.voices section {
-  grid-template-columns: minmax(0, 1fr) auto;
-  row-gap: var(--space-sm);
-}
-
-.voices audio {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-
-.voices section p {
-  margin: 0;
-  font-size: 0.875rem;
-}
-
-.voices .downloads {
-  margin: 0;
-}
-
 @media (max-width: 38rem) {
-  .voices .downloads {
+  .downloads {
     grid-column: 1 / -1;
+  }
+
+  .downloads a {
+    min-width: auto;
   }
 }
