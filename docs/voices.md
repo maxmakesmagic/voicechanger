@@ -57,7 +57,7 @@ uv run --locked -m voicechanger.catalogue build/audio_example_renderer
 uv run --locked python -m http.server 8019 --bind 127.0.0.1 --directory build/site
 ```
 
-Open [Stock voices](http://127.0.0.1:8019/voices.html) or
+Open [Voices and firmware](http://127.0.0.1:8019/) or
 [Individual effects](http://127.0.0.1:8019/effects.html). The catalogue builder
 replaces `build/site/` on success. It rejects missing images, changed firmware
 checksums and settings that differ between the manifests, firmware records

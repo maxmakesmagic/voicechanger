@@ -66,7 +66,7 @@ def assemble(renderer: Path, firmware_dir: Path, site: Path) -> None:
     # A failed build must not mix old downloads with new previews.
     with tempfile.TemporaryDirectory(dir=site.parent) as tmp:
         staging = Path(tmp) / "site"
-        shutil.copytree(ROOT / "docs", staging)
+        shutil.copytree(ROOT / "docs", staging, ignore=shutil.ignore_patterns("*.md"))
         write_catalogue(voices, renderer, firmware_dir, staging)
         write_demos(examples, renderer, staging)
         if site.exists():
@@ -135,8 +135,12 @@ def write_catalogue(
             }
         )
 
-    html = TEMPLATES.get_template("voices.html").render(voices=entries, boards=BOARDS)
-    (site / "voices.html").write_text(html, encoding="utf-8")
+    # Play the original first for comparison. Keep the published JSON in catalogue order.
+    listening_order = sorted(entries, key=lambda entry: entry["id"] != PASSTHROUGH.id)
+    html = TEMPLATES.get_template("index.html").render(
+        voices=listening_order, boards=BOARDS
+    )
+    (site / "index.html").write_text(html, encoding="utf-8")
     catalogue_data = {
         "schema": 1,
         "source": "audio/source.wav",
