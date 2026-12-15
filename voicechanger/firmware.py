@@ -115,7 +115,8 @@ def main() -> None:
     voices = [*catalogue(), PASSTHROUGH]
     parser.add_argument("--voice", choices=[v.id for v in voices])
     args = parser.parse_args()
-    fqbn = f"teensy:avr:{args.board}:usb=serial,speed=600,opt=o2std,keys=en-us"
+    # Teensy's USB profile for simultaneous audio and serial status reports.
+    fqbn = f"teensy:avr:{args.board}:usb=serialmidiaudio,speed=600,opt=o2std,keys=en-us"
     build(fqbn, [v for v in voices if args.voice in (None, v.id)])
 
 

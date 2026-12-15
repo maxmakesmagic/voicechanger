@@ -7,7 +7,7 @@
       "TEENSYDUINO=160",
       "ARDUINO=10607",
       "F_CPU=600000000",
-      "USB_SERIAL",
+      "USB_MIDI_AUDIO_SERIAL",
       "LAYOUT_US_ENGLISH"
     ],
     "teensyIncludes": [

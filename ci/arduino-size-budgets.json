@@ -1,116 +1,116 @@
 {
-  "teensy:avr:teensy40:usb=serial,speed=600,opt=o2std,keys=en-us": {
+  "teensy:avr:teensy40:usb=serialmidiaudio,speed=600,opt=o2std,keys=en-us": {
     "choir": {
-      "FLASH": 91132,
-      "RAM1": 111904,
-      "RAM2": 18656
+      "FLASH": 96252,
+      "RAM1": 146464,
+      "RAM2": 24416
     },
     "engine:chorus": {
-      "FLASH": 77820,
-      "RAM1": 82048,
-      "RAM2": 18656
+      "FLASH": 80892,
+      "RAM1": 82816,
+      "RAM2": 24416
     },
     "haunting": {
-      "FLASH": 91132,
-      "RAM1": 114432,
-      "RAM2": 18656
+      "FLASH": 95228,
+      "RAM1": 149024,
+      "RAM2": 24416
     },
     "engine:metallic": {
-      "FLASH": 75772,
-      "RAM1": 76896,
-      "RAM2": 18656
+      "FLASH": 78844,
+      "RAM1": 77664,
+      "RAM2": 24416
     },
     "oracle": {
-      "FLASH": 91132,
-      "RAM1": 111968,
-      "RAM2": 18656
+      "FLASH": 96252,
+      "RAM1": 146560,
+      "RAM2": 24416
     },
     "passthrough": {
-      "FLASH": 73724,
-      "RAM1": 75872,
-      "RAM2": 18656
+      "FLASH": 77820,
+      "RAM1": 76640,
+      "RAM2": 24416
     },
     "engine:pitch_shift": {
-      "FLASH": 93180,
-      "RAM1": 117920,
-      "RAM2": 18656
+      "FLASH": 98300,
+      "RAM1": 152480,
+      "RAM2": 24416
     },
     "stormtrooper": {
-      "FLASH": 75772,
-      "RAM1": 76064,
-      "RAM2": 18656
+      "FLASH": 78844,
+      "RAM1": 76864,
+      "RAM2": 24416
     },
     "swarm": {
-      "FLASH": 91132,
-      "RAM1": 111904,
-      "RAM2": 18656
+      "FLASH": 96252,
+      "RAM1": 146464,
+      "RAM2": 24416
     },
     "engine:vocoder": {
-      "FLASH": 93180,
-      "RAM1": 112896,
-      "RAM2": 18656
+      "FLASH": 97276,
+      "RAM1": 146432,
+      "RAM2": 24416
     },
     "wraith": {
-      "FLASH": 90108,
-      "RAM1": 111872,
-      "RAM2": 18656
+      "FLASH": 95228,
+      "RAM1": 146432,
+      "RAM2": 24416
     }
   },
-  "teensy:avr:teensy41:usb=serial,speed=600,opt=o2std,keys=en-us": {
+  "teensy:avr:teensy41:usb=serialmidiaudio,speed=600,opt=o2std,keys=en-us": {
     "choir": {
-      "FLASH": 93180,
-      "RAM1": 112960,
-      "RAM2": 18656
+      "FLASH": 97276,
+      "RAM1": 146496,
+      "RAM2": 24416
     },
     "engine:chorus": {
-      "FLASH": 78844,
-      "RAM1": 82048,
-      "RAM2": 18656
+      "FLASH": 83964,
+      "RAM1": 83872,
+      "RAM2": 24416
     },
     "haunting": {
-      "FLASH": 93180,
-      "RAM1": 115488,
-      "RAM2": 18656
+      "FLASH": 97276,
+      "RAM1": 149024,
+      "RAM2": 24416
     },
     "engine:metallic": {
-      "FLASH": 76796,
-      "RAM1": 76928,
-      "RAM2": 18656
+      "FLASH": 80892,
+      "RAM1": 77696,
+      "RAM2": 24416
     },
     "oracle": {
-      "FLASH": 94204,
-      "RAM1": 113024,
-      "RAM2": 18656
+      "FLASH": 97276,
+      "RAM1": 146560,
+      "RAM2": 24416
     },
     "passthrough": {
-      "FLASH": 74748,
-      "RAM1": 75904,
-      "RAM2": 18656
+      "FLASH": 79868,
+      "RAM1": 77696,
+      "RAM2": 24416
     },
     "engine:pitch_shift": {
-      "FLASH": 95228,
-      "RAM1": 118944,
-      "RAM2": 18656
+      "FLASH": 99324,
+      "RAM1": 152512,
+      "RAM2": 24416
     },
     "stormtrooper": {
-      "FLASH": 76796,
-      "RAM1": 76096,
-      "RAM2": 18656
+      "FLASH": 80892,
+      "RAM1": 77888,
+      "RAM2": 24416
     },
     "swarm": {
-      "FLASH": 93180,
-      "RAM1": 112960,
-      "RAM2": 18656
+      "FLASH": 97276,
+      "RAM1": 146496,
+      "RAM2": 24416
     },
     "engine:vocoder": {
-      "FLASH": 94204,
-      "RAM1": 112896,
-      "RAM2": 18656
+      "FLASH": 98300,
+      "RAM1": 146432,
+      "RAM2": 24416
     },
     "wraith": {
-      "FLASH": 92156,
-      "RAM1": 112928,
-      "RAM2": 18656
+      "FLASH": 96252,
+      "RAM1": 146464,
+      "RAM2": 24416
     }
   }
 }
