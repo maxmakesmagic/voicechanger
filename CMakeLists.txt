@@ -63,8 +63,8 @@ if(VOICECHANGER_BUILD_AUDIO_RENDERER)
   # The generator only rewrites the header if the contents change.
   add_custom_target(
     voice_presets
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/voices.py
-            ${preset_header}
+    COMMAND ${Python3_EXECUTABLE} -m voicechanger.presets ${preset_header}
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     BYPRODUCTS ${preset_header}
     VERBATIM)
   add_executable(
@@ -158,9 +158,10 @@ if(BUILD_TESTING)
     add_test(
       NAME stock_voices
       COMMAND
-        ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_voices.py
-        $<TARGET_FILE:audio_example_renderer>)
+        ${CMAKE_COMMAND} -E env
+        "VOICECHANGER_RENDERER=$<TARGET_FILE:audio_example_renderer>"
+        ${Python3_EXECUTABLE} -m unittest tests.test_voices
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     set_tests_properties(stock_voices PROPERTIES TIMEOUT 180)
 
     add_test(

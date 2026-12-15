@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Build offline Teensy firmware for one board, one preset at a time."""
 
 import argparse
@@ -9,7 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from voices import PASSTHROUGH, ROOT, Voice, catalogue
+from . import ROOT
+from .presets import PASSTHROUGH, Voice, catalogue
 
 
 def stage_sketch(sketch: Path, voice: Voice) -> None:

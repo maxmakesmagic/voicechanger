@@ -137,7 +137,7 @@ jobs:
         run: bash ci/compile-arduino-sketches.sh "${{ matrix.fqbn }}"
 
       - name: Build stock voices and passthrough
-        run: python3 tools/build-voices.py "${{ matrix.target }}"
+        run: python3 -m voicechanger.firmware "${{ matrix.target }}"
 
       - name: Upload firmware
         uses: actions/upload-artifact@v7
@@ -164,7 +164,7 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
           cmake --build build --target audio_example_renderer --parallel 2
-          python3 tools/build_catalogue.py build/audio_example_renderer
+          python3 -m voicechanger.catalogue build/audio_example_renderer
 
       - name: Upload GitHub Pages artifact
         if: github.ref == 'refs/heads/main'

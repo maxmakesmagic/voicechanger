@@ -42,15 +42,21 @@ post-effect gain adjustment or loudness normalization is applied:
 
 | File | Processing | Channels |
 |---|---|---:|
-| `pitch-up-1.25.wav` | Pitch ratio 1.25 | 1 |
-| `pitch-down-0.80.wav` | Pitch ratio 0.80 | 1 |
-| `chorus.wav` | 18 ms delay, 8 ms depth, 0.8 Hz, 60% wet | 2 |
-| `vocoder.wav` | 110 Hz carrier, 2 ms attack, 35 ms release, 25% noise mix, -60 dBFS gate | 1 |
+| [source.wav](source.wav?raw=1) | Original recording | 1 |
+| [pitch-up-1.25.wav](pitch-up-1.25.wav?raw=1) | Pitch ratio 1.25 | 1 |
+| [pitch-down-0.80.wav](pitch-down-0.80.wav?raw=1) | Pitch ratio 0.80 | 1 |
+| [chorus.wav](chorus.wav?raw=1) | 18 ms delay, 8 ms depth, 0.8 Hz, 60% wet | 2 |
+| [vocoder.wav](vocoder.wav?raw=1) | 110 Hz carrier, 2 ms attack, 35 ms release, 25% noise mix, -60 dBFS gate | 1 |
 
 The vocoder's input gate prevents the source recording's low-level noise floor
 from holding the synthetic carrier open between spoken phrases.
 Its demo preset uses faster envelope timing and more carrier noise than the
 live sketch default so that this recording's consonants remain clear.
+
+The renderer reads mono 44.1 kHz PCM16 WAV files in 128-sample blocks.
+It removes the pitch shifter's processing latency from the output.
+The source WAV and all rendering code are in the repository, so you can
+regenerate the examples offline.
 
 The host renderer links the production DSP sources to the tested portable
 CMSIS implementations in `tests/support/`. Cortex-M7 floating-point rounding

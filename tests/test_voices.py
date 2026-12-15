@@ -3,20 +3,21 @@
 import copy
 import hashlib
 import json
+import os
 import subprocess
-import sys
 import tempfile
 import unittest
 import wave
 from pathlib import Path
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
+from voicechanger import ROOT
+from voicechanger.catalogue import BOARDS, assemble, firmware
+from voicechanger.presets import PASSTHROUGH, Voice, catalogue, host_header
 
-from build_catalogue import BOARDS, assemble, firmware
-
-from voices import PASSTHROUGH, Voice, catalogue, host_header
+RENDERER = Path(
+    os.environ.get("VOICECHANGER_RENDERER", ROOT / "build/audio_example_renderer")
+)
 
 
 class VoiceTest(unittest.TestCase):
@@ -107,7 +108,9 @@ class VoiceTest(unittest.TestCase):
 
     def test_renderer_with_old_presets(self) -> None:
         """Require a rebuild when the renderer contains stale presets."""
-        stale = patch("build_catalogue.subprocess.check_output", return_value=b"[]")
+        stale = patch(
+            "voicechanger.catalogue.subprocess.check_output", return_value=b"[]"
+        )
         with (
             stale,
             self.assertRaisesRegex(ValueError, "rebuild audio_example_renderer"),
@@ -143,7 +146,6 @@ class VoiceTest(unittest.TestCase):
             frames = source.getnframes()
         for voice in voices:
             self.assertEqual({i["board"] for i in voice["images"]}, set(BOARDS))
-            self.assertFalse(voice["hardwareTested"])
             with wave.open(str(site / voice["preview"])) as preview:
                 self.assertEqual(preview.getnchannels(), 1)
                 self.assertEqual(preview.getframerate(), 44100)
@@ -168,8 +170,3 @@ class VoiceTest(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unknown voice", result.stderr)
-
-
-if __name__ == "__main__":
-    RENDERER = Path(sys.argv.pop(1)).resolve()
-    unittest.main()

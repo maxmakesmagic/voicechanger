@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Assemble the playable site from the renderer and both boards' firmware."""
 
 import argparse
@@ -12,7 +11,8 @@ from pathlib import Path
 from string import Template
 from typing import TypedDict
 
-from voices import PASSTHROUGH, ROOT, Voice, catalogue
+from . import ROOT
+from .presets import PASSTHROUGH, Voice, catalogue
 
 BOARDS = {"teensy40": "Teensy 4.0", "teensy41": "Teensy 4.1"}
 
@@ -111,7 +111,6 @@ def write_catalogue(
                 "engine": voice.engine,
                 "engineVersion": voice.engine_version,
                 "parameters": voice.parameters,
-                "hardwareTested": False,
                 "images": images,
             }
         )

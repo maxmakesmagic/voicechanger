@@ -1,37 +1,34 @@
 # Stock voices
 
 A voice is a named set of settings for one audio processor. The same
-[manifest](foundry/voice.json) supplies the desktop preview and the firmware.
+[manifest](../voices/foundry/voice.json) supplies the desktop preview and the firmware.
 Each board image contains one voice. Passthrough is a separate recovery image.
 
 ## Try a voice on a computer
 
-Use a C++17 compiler, CMake and Python 3.9 or later. Run these commands from
-the repository root. You can listen to a voice without a Teensy or Arduino CLI.
+[Build the renderer](../README.md#try-foundry-on-your-computer). From the
+repository root, list the available presets and render one by its ID.
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
 build/audio_example_renderer voices
-build/audio_example_renderer voice foundry docs/audio/source.wav build/foundry.wav
+build/audio_example_renderer voice choir docs/audio/source.wav build/choir.wav
 ```
 
 The input must be a nonempty mono 44.1 kHz PCM16 WAV. The renderer adds at
 least two seconds of quiet input so delayed replies and sustained notes can
 finish. It waits for 100 ms of silence and stops with an error if the effect
 still plays after a minute. For a short comparison, record a phrase followed
-by a pause. The catalogue uses the same [CC0 recording](../docs/audio/README.md)
+by a pause. The catalogue uses the same [CC0 recording](audio/README.md)
 for each voice and preserves the output level.
 
 ## Build firmware and the site
 
-Install [Arduino CLI and the Teensy core](../README.md#compile-locally).
-The commands below use [uv](../README.md#python-tools) to run the scripts.
+Install [Arduino CLI and the Teensy core](development.md#arduino-toolchain).
+The commands below use [uv](development.md#python-tools) to run the modules.
 To compile only Foundry for Teensy 4.0, run the following command.
 
 ```sh
-uv run --locked tools/build-voices.py teensy40 --voice foundry
+uv run --locked -m voicechanger.firmware teensy40 --voice foundry
 ```
 
 The resulting file is `build/firmware/teensy40/foundry-r1-teensy40.hex`.
@@ -43,9 +40,9 @@ To build the full catalogue, run the following commands after the desktop
 build. Neither board needs to be connected.
 
 ```sh
-uv run --locked tools/build-voices.py teensy40
-uv run --locked tools/build-voices.py teensy41
-uv run --locked tools/build_catalogue.py build/audio_example_renderer
+uv run --locked -m voicechanger.firmware teensy40
+uv run --locked -m voicechanger.firmware teensy41
+uv run --locked -m voicechanger.catalogue build/audio_example_renderer
 uv run --locked python -m http.server 8019 --bind 127.0.0.1 --directory build/site
 ```
 
@@ -73,8 +70,8 @@ implementation, manifest validation, tests and size limits for both boards.
 
 ### Manifest version 1
 
-Every field in [Foundry](foundry/voice.json) is required. The
-[validator](../tools/voices.py) rejects unknown fields, duplicate keys,
+Every field in [Foundry](../voices/foundry/voice.json) is required. The
+[validator](../voicechanger/presets.py) rejects unknown fields, duplicate keys,
 unsupported versions, nonfinite numbers and manifests larger than 16 KiB.
 Version 1 accepts no external assets or executable code.
 
@@ -105,9 +102,8 @@ the live mic through. For silence instead, set `offMode` to
 `voicechanger::OffMode::Mute` and rebuild. Both modes fade over two audio
 blocks and discard pending replies and held notes.
 
-Use the [wiring and installation guide](../docs/install.html) for the final
-hardware tests. The catalogue marks all builds as untested on the device.
-For each board and voice, record the following results.
+Follow the [wiring and installation guide](install.html).
+Record the following results for each board and voice.
 
 - Measure peak whole-graph CPU and audio memory use from the serial reports.
   Each 128-sample block has 2.90 ms at 44.1 kHz. The initial target is under
