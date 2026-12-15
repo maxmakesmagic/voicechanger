@@ -25,11 +25,22 @@ provide the Teensy audio block API and CMSIS DSP functions.
 | [Chorus](../tests/test_chorus.cpp) | Delay interpolation and wraparound, impulse response, stereo modulation, clipping, bypass and allocation failure |
 | [Vocoder](../tests/test_vocoder.cpp) | Band isolation, envelope timing, input gate, deterministic carrier and noise, reset and audio block ownership |
 | [Voice controls](../tests/test_voice_control.cpp) | Switch debounce, bypass, mute and cancellation of delayed sounds |
+| [Stock audio](../tests/test_stock_audio.cpp) | Ring modulation, chord frequencies, whisper and flutter, replies over noise, decay after music and claps, and dropouts |
 | [Stock voices](../tests/test_voices.py) | Manifest validation, preview audio and matching firmware for each board |
 | [Audio examples](../ci/check-audio-examples.py) | WAV format, duration, channels and sample differences from the committed files |
 
 See [audio examples](audio/README.md) for the source recording, effect
 settings and commands to regenerate the WAV files.
+
+The stock audio tests use generated signals and measure the output of the
+six original presets. For a longer run, use a Release build and pass
+`--soak` to stream ten minutes of continuous input per voice.
+
+```sh
+cmake -S . -B build/soak -DCMAKE_BUILD_TYPE=Release
+cmake --build build/soak --target stock_audio_tests --parallel
+build/soak/stock_audio_tests --soak
+```
 
 ## Python tools
 

@@ -155,6 +155,16 @@ if(BUILD_TESTING)
   add_test(NAME voice_control_tests COMMAND voice_control_tests)
 
   if(VOICECHANGER_BUILD_AUDIO_RENDERER)
+    add_executable(
+      stock_audio_tests
+      tests/test_stock_audio.cpp
+      tests/support/cmsis_fft_stub.cpp)
+    add_dependencies(stock_audio_tests voice_presets)
+    voicechanger_configure_native_target(
+      stock_audio_tests stock vocoder ${CMAKE_CURRENT_BINARY_DIR})
+    add_test(NAME stock_audio_tests COMMAND stock_audio_tests)
+    set_tests_properties(stock_audio_tests PROPERTIES TIMEOUT 180)
+
     add_test(
       NAME stock_voices
       COMMAND
