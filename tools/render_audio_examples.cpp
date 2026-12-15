@@ -1,10 +1,7 @@
 #include "WavFile.h"
 
-#include "PitchShiftFFT.h"
-#include "StereoChorus.h"
-#include "Vocoder.h"
+#include "Preview.h"
 #include "VoiceStream.h"
-#include "VoicePipeline.h"
 #include "VoicePresets.h"
 #include "DemoPresets.h"
 
@@ -19,7 +16,6 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 
 namespace {
 
@@ -105,19 +101,13 @@ void requireMono44100(const voicechanger::wav::AudioData &input)
   }
 }
 
-// The four original examples stop at the end of the input recording.
-// Other voices can sustain notes or reply after a pause.
 template <class Engine>
 voicechanger::wav::AudioData render(Engine &engine, const voicechanger::wav::AudioData &input)
 {
-  constexpr unsigned channels = voicechanger::isStereo<Engine> ? 2 : 1;
-  constexpr bool pitch = std::is_same_v<Engine, voicechanger::PitchShiftProcessor>;
-  constexpr bool keepTail = !pitch && !std::is_same_v<Engine, voicechanger::ClassicVocoder>
-                                   && !std::is_same_v<Engine, voicechanger::StereoChorus>;
-  constexpr std::size_t trim = pitch ? Engine::latencySamples : 0;
-  static_assert(trim % AUDIO_BLOCK_SAMPLES == 0);
+  using Preview = voicechanger::Preview<Engine>;
+  constexpr unsigned channels = Preview::channels;
+  constexpr std::size_t trim = Preview::trim;
   constexpr std::size_t quiet = kRequiredSampleRate / 10;
-  constexpr std::size_t tail = keepTail ? 2 * kRequiredSampleRate : 0;
   constexpr std::size_t maxTail = 60 * kRequiredSampleRate;
   if (input.samples.size() > std::numeric_limits<std::size_t>::max() / channels
                               - maxTail - trim - AUDIO_BLOCK_SAMPLES) {
@@ -126,7 +116,7 @@ voicechanger::wav::AudioData render(Engine &engine, const voicechanger::wav::Aud
 
   AudioStreamStateGuard streamState;
   voicechanger::VoiceStream<Engine> effect(engine);
-  std::size_t count = input.samples.size() + tail;
+  std::size_t count = input.samples.size() + Preview::tail;
   voicechanger::wav::AudioData result{kRequiredSampleRate, channels, {}};
   result.samples.reserve(roundUpToBlock(count) * channels);
   for (std::size_t offset = 0; offset < count + trim; offset += AUDIO_BLOCK_SAMPLES) {
@@ -157,7 +147,8 @@ voicechanger::wav::AudioData render(Engine &engine, const voicechanger::wav::Aud
         result.samples.push_back(right->data[i]);
       }
     }
-    if (keepTail && !voicechanger::sustains<Engine> && result.samples.size() >= count * channels &&
+    if (Preview::keepTail && !voicechanger::sustains<Engine> &&
+        result.samples.size() >= count * channels &&
         std::any_of(result.samples.end() - quiet * channels, result.samples.end(),
                     [](int16_t sample) { return sample != 0; })) {
       if (count - input.samples.size() >= maxTail) {

@@ -1,0 +1,113 @@
+[hidden] {
+  display: none;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.voices {
+  display: grid;
+  gap: .5rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: var(--space-md) 0;
+}
+
+button, .voices label {
+  color: var(--text);
+  background: var(--page);
+  font: inherit;
+  border: 1px solid color-mix(in srgb, var(--text) 55%, var(--page));
+  border-radius: .375rem;
+  padding: .4rem .875rem;
+  min-height: 44px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.voices label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+  padding: .35rem;
+}
+
+.voices input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.voices label:has(:focus-visible) {
+  outline: 2px solid var(--link);
+  outline-offset: 3px;
+}
+
+.voices label:has(:checked), #play {
+  background: var(--link);
+  border-color: var(--link);
+  color: var(--page);
+}
+
+button:enabled:hover, .voices label:hover {
+  border-color: var(--text);
+}
+
+button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+#play {
+  min-width: 5rem;
+}
+
+#seek {
+  flex: 1;
+  min-width: 2rem;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--link);
+  cursor: pointer;
+}
+
+#take, #time, #status {
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#take {
+  margin-left: auto;
+}
+
+#record[hidden] ~ #take {
+  margin-bottom: var(--space-sm);
+}
+
+#status {
+  margin: .5rem 0 var(--space-md);
+}
+
+@media (max-width: 41rem) {
+  .voices {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    font-size: .9375rem;
+  }
+}
+
+@media (max-width: 30rem) {
+  .voices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .controls {
+    flex-wrap: wrap;
+  }
+}

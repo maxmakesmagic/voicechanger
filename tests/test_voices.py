@@ -377,7 +377,15 @@ class VoiceTest(unittest.TestCase):
         ):
             excerpt.setparams(original_wav.getparams())
             excerpt.writeframes(original_wav.readframes(2 * 44100))
+
+        # The catalogue job compares the actual WebAssembly module with the
+        # desktop renderer. Keep the native tests independent of the cross-compiler.
+        def write_module(voices: list[Voice], path: Path) -> None:
+            self.assertEqual(voices, presets)
+            path.write_bytes(b"test module")
+
         with (
+            patch("voicechanger.catalogue.build_wasm", side_effect=write_module),
             patch("voicechanger.catalogue.ROOT", self.directory),
             patch("voicechanger.catalogue.catalogue", return_value=presets),
         ):
@@ -390,6 +398,11 @@ class VoiceTest(unittest.TestCase):
         self.assertLess(
             html.index('id="passthrough"'), html.index(f'id="{presets[0].id}"')
         )
+        (module,) = site.glob("voices-*.wasm")
+        self.assertIn(f'data-wasm="{module.name}"', html)
+        self.assertIn('src="player.js"', html)
+        self.assertEqual(html.count('name="voice"'), len(voices))
+        self.assertIn('id="record"', html)
         self.assertNotIn('href="voices.html"', html)
         legacy = (site / "voices.html").read_text()
         self.assertNotIn("<audio", legacy)

@@ -5,6 +5,20 @@ The same [manifest](../voices/foundry/voice.json) supplies the desktop
 preview and the firmware.
 Each board image contains one voice. Passthrough is a separate recovery image.
 
+## Compare voices in your browser
+
+Press `Play` on the homepage. Choose a voice to switch at the same point
+in the recording. `Passthrough` plays the original.
+
+To try your microphone, open the site over HTTPS or on localhost. Press
+`Record` and allow microphone access. Speak for up to 20 seconds, then
+press `Stop recording`. The browser applies each voice to the same take.
+Your audio stays in the tab. Choose `WAV` to save the selected voice or
+`Use sample` to return to the example.
+
+The firmware links always download the selected preset. If the browser
+cannot run WebAssembly, the page shows a WAV player for each voice.
+
 ## Try a voice on a computer
 
 [Build the renderer](../README.md#try-foundry-on-your-computer). From the
