@@ -57,6 +57,14 @@ function(voicechanger_configure_native_target target)
   endif()
 endfunction()
 
+# Match WebAssembly rounding in the pitch shifter and its FFT. Fused
+# multiply-adds can cause the phase to drift between the two previews.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+  set_property(
+    SOURCE src/PitchShiftFFT.cpp tests/support/cmsis_fft_stub.cpp
+    APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
+endif()
+
 if(VOICECHANGER_BUILD_AUDIO_RENDERER)
   find_program(UV_EXECUTABLE uv)
   if(NOT UV_EXECUTABLE)
