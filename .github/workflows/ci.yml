@@ -2,8 +2,8 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -123,13 +123,31 @@ jobs:
       - name: Compile all sketches
         run: bash ci/compile-arduino-sketches.sh "${{ matrix.fqbn }}"
 
-  deploy-pages:
-    name: Deploy GitHub Pages
-    if: github.ref == 'refs/heads/main'
+  success:
+    name: Success
     needs:
       - native-tests
       - native-benchmark
       - arduino-compile
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Require all checks to pass
+        env:
+          TESTS_RESULT: ${{ needs.native-tests.result }}
+          BENCHMARK_RESULT: ${{ needs.native-benchmark.result }}
+          ARDUINO_RESULT: ${{ needs.arduino-compile.result }}
+        run: |
+          test "$TESTS_RESULT" = success
+          test "$BENCHMARK_RESULT" = success
+          test "$ARDUINO_RESULT" = success
+
+  deploy-pages:
+    name: Deploy GitHub Pages
+    if: github.ref == 'refs/heads/main'
+    needs: success
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
