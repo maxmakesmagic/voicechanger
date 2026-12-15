@@ -1,4 +1,5 @@
 #include "PitchShiftFFT.h"
+#include "VoiceStream.h"
 
 #include "arm_const_structs.h"
 
@@ -15,33 +16,37 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace {
 
+using voicechanger::PitchShiftProcessor;
+using voicechanger::VoiceStream;
 using Samples = std::vector<int16_t>;
 
 constexpr double kTwoPi = 6.283185307179586476925286766559;
-constexpr std::size_t kStreamingLatency =
-  AudioEffectPitchShiftFFT::FFT_SIZE - AUDIO_BLOCK_SAMPLES;
+constexpr std::size_t kStreamingLatency = PitchShiftProcessor::latencySamples;
 
-static_assert((AudioEffectPitchShiftFFT::FFT_SIZE &
-               (AudioEffectPitchShiftFFT::FFT_SIZE - 1)) == 0,
+static_assert(kStreamingLatency == 896);
+static_assert(!std::is_base_of_v<AudioStream, PitchShiftProcessor>);
+static_assert((PitchShiftProcessor::FFT_SIZE &
+               (PitchShiftProcessor::FFT_SIZE - 1)) == 0,
               "FFT size must be a power of two");
-static_assert(AudioEffectPitchShiftFFT::FFT_SIZE ==
-                4 * AudioEffectPitchShiftFFT::HOP_SIZE,
+static_assert(PitchShiftProcessor::FFT_SIZE ==
+                4 * PitchShiftProcessor::HOP_SIZE,
               "the overlap-add gain assumes four Hann windows");
-static_assert(AudioEffectPitchShiftFFT::FFT_SIZE %
-                AudioEffectPitchShiftFFT::HOP_SIZE == 0,
+static_assert(PitchShiftProcessor::FFT_SIZE %
+                PitchShiftProcessor::HOP_SIZE == 0,
               "hop size must divide the FFT size");
-static_assert(AudioEffectPitchShiftFFT::HOP_SIZE % AUDIO_BLOCK_SAMPLES == 0,
+static_assert(PitchShiftProcessor::HOP_SIZE % AUDIO_BLOCK_SAMPLES == 0,
               "a frame must be scheduled on an audio block boundary");
-static_assert((AudioEffectPitchShiftFFT::OUT_FIFO_SIZE &
-               (AudioEffectPitchShiftFFT::OUT_FIFO_SIZE - 1)) == 0,
+static_assert((PitchShiftProcessor::OUT_FIFO_SIZE &
+               (PitchShiftProcessor::OUT_FIFO_SIZE - 1)) == 0,
               "the FIFO wraparound mask requires a power-of-two size");
-static_assert(AudioEffectPitchShiftFFT::OUT_FIFO_SIZE >=
-                2 * AudioEffectPitchShiftFFT::HOP_SIZE,
+static_assert(PitchShiftProcessor::OUT_FIFO_SIZE >=
+                2 * PitchShiftProcessor::HOP_SIZE,
               "the FIFO must have headroom for at least two hops");
 
 class TestFailure : public std::runtime_error {
@@ -70,21 +75,18 @@ Samples makeTone(double fftBin, double amplitude, std::size_t sampleCount)
   for (std::size_t i = 0; i < sampleCount; ++i) {
     const double value =
       amplitude * std::sin(kTwoPi * fftBin * static_cast<double>(i) /
-                           AudioEffectPitchShiftFFT::FFT_SIZE);
+                           PitchShiftProcessor::FFT_SIZE);
     samples[i] = static_cast<int16_t>(std::lround(value));
   }
   return samples;
 }
 
-template <typename ConfigureEffect>
-Samples runConfiguredEffect(const Samples &input, ConfigureEffect configureEffect)
+Samples stream(VoiceStream<PitchShiftProcessor> &effect, const Samples &input)
 {
   require(input.size() % AUDIO_BLOCK_SAMPLES == 0,
           "test input must contain whole Teensy audio blocks");
 
   AudioStream::resetTestState();
-  AudioEffectPitchShiftFFT effect;
-  configureEffect(effect);
 
   Samples output;
   output.reserve(input.size());
@@ -106,15 +108,17 @@ Samples runConfiguredEffect(const Samples &input, ConfigureEffect configureEffec
           "not every input block was transmitted");
   require(AudioStream::releaseCount() == expectedBlocks,
           "not every input block was released");
+  require(!AudioStream::ownershipErrorCount() && !AudioStream::hasOutstandingBlocks(),
+          "pitch voice violated audio block ownership");
   AudioStream::resetTestState();
   return output;
 }
 
 Samples runEffect(const Samples &input, float ratio = 1.0f)
 {
-  return runConfiguredEffect(input, [ratio](AudioEffectPitchShiftFFT &effect) {
-    effect.setPitchRatio(ratio);
-  });
+  PitchShiftProcessor processor{ratio};
+  VoiceStream effect{processor};
+  return stream(effect, input);
 }
 
 double rms(const Samples &samples, std::size_t start, std::size_t count)
@@ -146,7 +150,7 @@ double magnitudeAt(const Samples &samples,
   require(start + count <= samples.size(),
           "spectral measurement interval is out of range");
   const double step =
-    kTwoPi * fftBin / AudioEffectPitchShiftFFT::FFT_SIZE;
+    kTwoPi * fftBin / PitchShiftProcessor::FFT_SIZE;
   const std::complex<double> rotation(std::cos(step), -std::sin(step));
   std::complex<double> oscillator(1.0, 0.0);
   std::complex<long double> projection(0.0, 0.0);
@@ -169,7 +173,7 @@ int dominantIntegerBin(const Samples &samples,
 {
   int bestBin = 1;
   double bestMagnitude = -1.0;
-  for (int bin = 1; bin < AudioEffectPitchShiftFFT::NUM_BINS - 1; ++bin) {
+  for (int bin = 1; bin < PitchShiftProcessor::NUM_BINS - 1; ++bin) {
     const double magnitude = magnitudeAt(samples, start, count, bin);
     if (magnitude > bestMagnitude) {
       bestMagnitude = magnitude;
@@ -201,16 +205,16 @@ double peakBinNear(const Samples &samples,
 
 void testReferenceFftRoundTrip()
 {
-  std::vector<float> values(2 * AudioEffectPitchShiftFFT::FFT_SIZE);
-  for (std::size_t i = 0; i < AudioEffectPitchShiftFFT::FFT_SIZE; ++i) {
+  std::vector<float> values(2 * PitchShiftProcessor::FFT_SIZE);
+  for (std::size_t i = 0; i < PitchShiftProcessor::FFT_SIZE; ++i) {
     values[2 * i] = static_cast<float>(
       0.25 * std::sin(kTwoPi * 7.0 * static_cast<double>(i) /
-                      AudioEffectPitchShiftFFT::FFT_SIZE) +
+                      PitchShiftProcessor::FFT_SIZE) +
       0.5 * std::cos(kTwoPi * 113.0 * static_cast<double>(i) /
-                     AudioEffectPitchShiftFFT::FFT_SIZE));
+                     PitchShiftProcessor::FFT_SIZE));
     values[2 * i + 1] = static_cast<float>(
       0.1 * std::sin(kTwoPi * 23.0 * static_cast<double>(i) /
-                     AudioEffectPitchShiftFFT::FFT_SIZE));
+                     PitchShiftProcessor::FFT_SIZE));
   }
   const std::vector<float> original = values;
 
@@ -228,7 +232,7 @@ void testReferenceFftRoundTrip()
 
 void testReferenceRealFftPackingAndRoundTrip()
 {
-  constexpr std::size_t size = AudioEffectPitchShiftFFT::FFT_SIZE;
+  constexpr std::size_t size = PitchShiftProcessor::FFT_SIZE;
   arm_rfft_fast_instance_f32 instance{};
   require(arm_rfft_fast_init_f32(&instance, size) == ARM_MATH_SUCCESS,
           "reference RFFT initialization failed");
@@ -325,7 +329,8 @@ void testReferenceSinCosAccuracy()
 void testNoInputDoesNothing()
 {
   AudioStream::resetTestState();
-  AudioEffectPitchShiftFFT effect;
+  PitchShiftProcessor processor;
+  VoiceStream effect{processor};
   effect.update();
   require(AudioStream::transmissionCount() == 0,
           "update() transmitted a block when no input was available");
@@ -333,45 +338,50 @@ void testNoInputDoesNothing()
           "update() released a block when no input was available");
 }
 
+void testPitchProcessor()
+{
+  // Stop halfway through a hop so reset has buffered samples to discard.
+  const auto input = makeTone(50.3, 6000, 65 * AUDIO_BLOCK_SAMPLES);
+  const auto render = [&input](PitchShiftProcessor &processor) {
+    auto samples = input;
+    for (std::size_t i = 0; i < samples.size(); i += AUDIO_BLOCK_SAMPLES) {
+      processor.processBlock(samples.data() + i);
+    }
+    return samples;
+  };
+
+  const auto expected = runEffect(input, 0.8f);
+  PitchShiftProcessor processor{0.8f};
+  require(render(processor) == expected, "pitch processor and voice stream disagreed");
+  processor.reset();
+  require(render(processor) == expected, "reset lost the pitch ratio or kept audio");
+
+  PitchShiftProcessor invalid{0.0f};
+  require(render(invalid) == runEffect(input), "invalid ratio changed the pitch");
+}
+
 void testResetDiscardsBufferedAudioAndPhaseHistory()
 {
   constexpr std::size_t sampleCount =
-    12 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    12 * PitchShiftProcessor::FFT_SIZE;
   const Samples tone = makeTone(32.0, 6000.0, sampleCount);
 
-  AudioStream::resetTestState();
-  AudioEffectPitchShiftFFT effect;
-  effect.setPitchRatio(1.25f);
-  bool producedNonzero = false;
-  for (std::size_t offset = 0; offset < tone.size();
-       offset += AUDIO_BLOCK_SAMPLES) {
-    audio_block_t block{};
-    std::copy_n(tone.begin() + static_cast<std::ptrdiff_t>(offset),
-                AUDIO_BLOCK_SAMPLES, block.data);
-    AudioStream::queueTestInput(&block);
-    effect.update();
-    producedNonzero = producedNonzero ||
-      std::any_of(std::begin(block.data), std::end(block.data),
-                  [](int16_t sample) { return sample != 0; });
-  }
-  require(producedNonzero, "reset test did not prime the effect with audio");
+  PitchShiftProcessor processor{1.25f};
+  VoiceStream effect{processor};
+  const Samples output = stream(effect, tone);
+  require(std::any_of(output.begin(), output.end(),
+                      [](int16_t sample) { return sample != 0; }),
+          "reset test did not prime the effect with audio");
 
-  effect.reset();
-  for (std::size_t offset = 0; offset < sampleCount;
-       offset += AUDIO_BLOCK_SAMPLES) {
-    audio_block_t block{};
-    AudioStream::queueTestInput(&block);
-    effect.update();
-    require(std::all_of(std::begin(block.data), std::end(block.data),
-                        [](int16_t sample) { return sample == 0; }),
-            "reset left buffered audio or phase energy in the stream");
-  }
-  AudioStream::resetTestState();
+  effect.control.reset();
+  const Samples silence(sampleCount, 0);
+  require(stream(effect, silence) == silence,
+          "reset left buffered audio or phase energy in the stream");
 }
 
 void testSilenceIsExactlySilent()
 {
-  const Samples input(8 * AudioEffectPitchShiftFFT::FFT_SIZE, 0);
+  const Samples input(8 * PitchShiftProcessor::FFT_SIZE, 0);
   const Samples output = runEffect(input, 1.25f);
   require(std::all_of(output.begin(), output.end(),
                       [](int16_t sample) { return sample == 0; }),
@@ -380,11 +390,11 @@ void testSilenceIsExactlySilent()
 
 void testInvalidRatiosRetainTheLastValidRatio()
 {
-  constexpr std::size_t kSampleCount = 16 * AudioEffectPitchShiftFFT::FFT_SIZE;
+  constexpr std::size_t kSampleCount = 16 * PitchShiftProcessor::FFT_SIZE;
   constexpr std::size_t kMeasureStart =
-    6 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    6 * PitchShiftProcessor::FFT_SIZE;
   constexpr std::size_t kMeasureCount =
-    6 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    6 * PitchShiftProcessor::FFT_SIZE;
   constexpr double kInputBin = 24.0;
   constexpr float kValidRatio = 1.25f;
   constexpr double kExpectedBin = kInputBin * kValidRatio;
@@ -397,11 +407,10 @@ void testInvalidRatiosRetainTheLastValidRatio()
   };
 
   for (float ratio : invalidRatios) {
-    const Samples output = runConfiguredEffect(
-      input, [ratio](AudioEffectPitchShiftFFT &effect) {
-        effect.setPitchRatio(kValidRatio);
-        effect.setPitchRatio(ratio);
-      });
+    PitchShiftProcessor processor{kValidRatio};
+    processor.setPitchRatio(ratio);
+    VoiceStream effect{processor};
+    const Samples output = stream(effect, input);
     const int dominantBin =
       dominantIntegerBin(output, kMeasureStart, kMeasureCount);
     require(dominantBin == static_cast<int>(kExpectedBin),
@@ -411,7 +420,7 @@ void testInvalidRatiosRetainTheLastValidRatio()
 
 void testUnityReconstructsBroadbandInputAtDocumentedLatency()
 {
-  constexpr std::size_t kSampleCount = 32 * AudioEffectPitchShiftFFT::FFT_SIZE;
+  constexpr std::size_t kSampleCount = 32 * PitchShiftProcessor::FFT_SIZE;
   Samples input(kSampleCount);
   std::mt19937 generator(0x5EED1234u);
   std::uniform_int_distribution<int> distribution(-6000, 6000);
@@ -421,8 +430,8 @@ void testUnityReconstructsBroadbandInputAtDocumentedLatency()
 
   const Samples output = runEffect(input);
   const std::size_t outputStart =
-    kStreamingLatency + 6 * AudioEffectPitchShiftFFT::FFT_SIZE;
-  const std::size_t count = 16 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    kStreamingLatency + 6 * PitchShiftProcessor::FFT_SIZE;
+  const std::size_t count = 16 * PitchShiftProcessor::FFT_SIZE;
   long double signalEnergy = 0.0;
   long double errorEnergy = 0.0;
   long double outputEnergy = 0.0;
@@ -445,12 +454,12 @@ void testUnityReconstructsBroadbandInputAtDocumentedLatency()
 
 void testUnityPreservesSignedFftEndpoints()
 {
-  constexpr std::size_t kSampleCount = 16 * AudioEffectPitchShiftFFT::FFT_SIZE;
+  constexpr std::size_t kSampleCount = 16 * PitchShiftProcessor::FFT_SIZE;
   constexpr int16_t kDcLevel = -5000;
   const Samples dcInput(kSampleCount, kDcLevel);
   const Samples dcOutput = runEffect(dcInput);
-  const std::size_t start = 6 * AudioEffectPitchShiftFFT::FFT_SIZE;
-  const std::size_t count = 4 * AudioEffectPitchShiftFFT::FFT_SIZE;
+  const std::size_t start = 6 * PitchShiftProcessor::FFT_SIZE;
+  const std::size_t count = 4 * PitchShiftProcessor::FFT_SIZE;
   const double dcMean = mean(dcOutput, start, count);
   require(std::abs(dcMean - kDcLevel) < 2.0,
           measured("negative DC level", dcMean, kDcLevel));
@@ -487,11 +496,11 @@ void checkShiftedTone(double inputBin,
                       double pitchTolerance,
                       double minimumRmsFraction)
 {
-  constexpr std::size_t kSampleCount = 24 * AudioEffectPitchShiftFFT::FFT_SIZE;
+  constexpr std::size_t kSampleCount = 24 * PitchShiftProcessor::FFT_SIZE;
   constexpr std::size_t kMeasureStart =
-    8 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    8 * PitchShiftProcessor::FFT_SIZE;
   constexpr std::size_t kMeasureCount =
-    8 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    8 * PitchShiftProcessor::FFT_SIZE;
   constexpr double kAmplitude = 6000.0;
 
   const Samples input = makeTone(inputBin, kAmplitude, kSampleCount);
@@ -511,11 +520,11 @@ void checkShiftedTone(double inputBin,
                    minimumRmsFraction * kAmplitude));
 
   for (std::size_t offset = 0; offset < kMeasureCount;
-       offset += AudioEffectPitchShiftFFT::FFT_SIZE) {
+       offset += PitchShiftProcessor::FFT_SIZE) {
     const int dominantBin = dominantIntegerBin(
       output,
       kMeasureStart + offset,
-      AudioEffectPitchShiftFFT::FFT_SIZE);
+      PitchShiftProcessor::FFT_SIZE);
     require(std::abs(static_cast<double>(dominantBin) - expectedBin) <= 1.0,
             measured("dominant integer FFT bin", dominantBin, expectedBin));
   }
@@ -538,39 +547,23 @@ void testPitchShiftsOffBinTone()
 void testInactiveSynthesisBinsDoNotRetainUnrelatedPhase()
 {
   constexpr std::size_t toneSamples =
-    24 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    24 * PitchShiftProcessor::FFT_SIZE;
   constexpr std::size_t silenceSamples =
-    8 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    8 * PitchShiftProcessor::FFT_SIZE;
   constexpr double amplitude = 6000.0;
 
-  AudioStream::resetTestState();
-  AudioEffectPitchShiftFFT effect;
-  const auto stream = [&effect](const Samples &input) {
-    Samples output;
-    output.reserve(input.size());
-    for (std::size_t offset = 0; offset < input.size();
-         offset += AUDIO_BLOCK_SAMPLES) {
-      audio_block_t block{};
-      std::copy_n(input.begin() + static_cast<std::ptrdiff_t>(offset),
-                  AUDIO_BLOCK_SAMPLES, block.data);
-      AudioStream::queueTestInput(&block);
-      effect.update();
-      output.insert(output.end(), std::begin(block.data), std::end(block.data));
-    }
-    return output;
-  };
-
-  effect.setPitchRatio(1.25f);
-  stream(makeTone(32.0, amplitude, toneSamples));
-  stream(Samples(silenceSamples, 0));
-  effect.setPitchRatio(0.8f);
+  PitchShiftProcessor processor{1.25f};
+  VoiceStream effect{processor};
+  stream(effect, makeTone(32.0, amplitude, toneSamples));
+  stream(effect, Samples(silenceSamples, 0));
+  processor.setPitchRatio(0.8f);
   const Samples downTone = makeTone(40.0, amplitude, toneSamples);
-  const Samples downshifted = stream(downTone);
+  const Samples downshifted = stream(effect, downTone);
 
   constexpr std::size_t measureStart =
-    8 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    8 * PitchShiftProcessor::FFT_SIZE;
   constexpr std::size_t measureCount =
-    8 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    8 * PitchShiftProcessor::FFT_SIZE;
   const double outputRms = rms(downshifted, measureStart, measureCount);
   require(outputRms > 0.60 * amplitude,
           measured("downshift RMS after an unrelated prior signal",
@@ -583,25 +576,24 @@ void testInactiveSynthesisBinsDoNotRetainUnrelatedPhase()
 
   const Samples freshDownshift = runEffect(downTone, 0.8f);
   for (std::size_t offset = 0; offset < measureCount;
-       offset += AudioEffectPitchShiftFFT::FFT_SIZE) {
+       offset += PitchShiftProcessor::FFT_SIZE) {
     const double transitionedSlice = rms(
-      downshifted, measureStart + offset, AudioEffectPitchShiftFFT::FFT_SIZE);
+      downshifted, measureStart + offset, PitchShiftProcessor::FFT_SIZE);
     const double freshSlice = rms(
-      freshDownshift, measureStart + offset, AudioEffectPitchShiftFFT::FFT_SIZE);
+      freshDownshift, measureStart + offset, PitchShiftProcessor::FFT_SIZE);
     require(std::abs(transitionedSlice / freshSlice - 1.0) < 0.01,
             measured("downshift slice gain after prior signal",
                      transitionedSlice / freshSlice, 1.0));
   }
-  AudioStream::resetTestState();
 }
 
 void testBinsShiftedPastNyquistAreDiscarded()
 {
-  constexpr std::size_t kSampleCount = 20 * AudioEffectPitchShiftFFT::FFT_SIZE;
+  constexpr std::size_t kSampleCount = 20 * PitchShiftProcessor::FFT_SIZE;
   constexpr std::size_t kMeasureStart =
-    8 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    8 * PitchShiftProcessor::FFT_SIZE;
   constexpr std::size_t kMeasureCount =
-    8 * AudioEffectPitchShiftFFT::FFT_SIZE;
+    8 * PitchShiftProcessor::FFT_SIZE;
   constexpr double kAmplitude = 6000.0;
   const Samples input = makeTone(400.0, kAmplitude, kSampleCount);
   const Samples output = runEffect(input, 1.5f);
@@ -620,6 +612,7 @@ int main()
      testReferenceRealFftPackingAndRoundTrip},
     {"reference CMSIS sin/cos accuracy", testReferenceSinCosAccuracy},
     {"no input", testNoInputDoesNothing},
+    {"pitch processor", testPitchProcessor},
     {"stream reset", testResetDiscardsBufferedAudioAndPhaseHistory},
     {"silence", testSilenceIsExactlySilent},
     {"invalid pitch ratios", testInvalidRatiosRetainTheLastValidRatio},

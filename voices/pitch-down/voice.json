@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "pitch-down",
+  "name": "Pitch down",
+  "revision": 1,
+  "engine": "pitch_shift",
+  "engineVersion": 1,
+  "description": "Lower the pitch of speech by 20%.",
+  "parameters": {
+    "ratio": 0.8
+  }
+}

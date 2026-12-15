@@ -6,19 +6,33 @@ import json
 import shutil
 import subprocess
 import tempfile
-from html import escape
 from pathlib import Path
-from string import Template
 from typing import TypedDict
 
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+
 from . import ROOT
+from .demos import DEMOS, Demo, demos
 from .presets import PASSTHROUGH, Voice, catalogue
 
 BOARDS = {"teensy40": "Teensy 4.0", "teensy41": "Teensy 4.1"}
+TEMPLATES = Environment(
+    loader=FileSystemLoader(Path(__file__).parent / "templates"),
+    autoescape=True,
+    undefined=StrictUndefined,
+    trim_blocks=True,
+    lstrip_blocks=True,
+    keep_trailing_newline=True,
+)
 
 
 class Image(TypedDict):
-    """Details of one firmware download in the public catalogue."""
+    """Describe one board download for a voice in `voices.json`.
+
+    Use `firmware()` to match the file and its checksum to the voice
+    before publishing it. The board selects the download label, and
+    `bytes` lists the measured size of each memory section.
+    """
 
     board: str
     file: str
@@ -39,37 +53,45 @@ def firmware(voice: Voice, board: str, directory: Path) -> tuple[Path, Image]:
     )
 
 
-def row(voice: Voice, preview: str, images: list[Image]) -> str:
-    """Render the audio player and board links for one voice."""
-    label = escape(voice.name)
-    links = " ".join(
-        f'<a download href="firmware/{image["file"]}" '
-        f'aria-label="{label} for {BOARDS[image["board"]]}">{BOARDS[image["board"]]}</a>'
-        for image in images
-    )
-    return f"""      <section id="{voice.id}">
-        <div><h2>{label}</h2><p>{escape(voice.description)}</p></div>
-        <div class="downloads">{links}</div>
-        <audio controls preload="metadata" aria-label="{label}" src="{preview}">
-          <a href="{preview}">{label} WAV</a>
-        </audio>
-      </section>"""
-
-
 def assemble(renderer: Path, firmware_dir: Path, site: Path) -> None:
     """Replace the site only after all previews and downloads are ready."""
     voices = catalogue()
     compiled = json.loads(subprocess.check_output([renderer, "voices"]))
     if compiled != [voice.preset() for voice in voices]:
         raise ValueError("voice settings changed, rebuild audio_example_renderer")
+    examples = demos()
+    compiled = json.loads(subprocess.check_output([renderer, "demos"]))
+    if compiled != [demo.preset() for demo in examples]:
+        raise ValueError("demo settings changed, rebuild audio_example_renderer")
     # A failed build must not mix old downloads with new previews.
     with tempfile.TemporaryDirectory(dir=site.parent) as tmp:
         staging = Path(tmp) / "site"
         shutil.copytree(ROOT / "docs", staging)
         write_catalogue(voices, renderer, firmware_dir, staging)
+        write_demos(examples, renderer, staging)
         if site.exists():
             site.rename(Path(tmp) / "previous")
         staging.rename(site)
+
+
+def write_demos(examples: list[Demo], renderer: Path, site: Path) -> None:
+    """Play one effect at a time without adding any firmware downloads."""
+    directory = site / "audio/effects"
+    directory.mkdir()
+    for demo in examples:
+        subprocess.run(
+            [
+                renderer,
+                "demo",
+                demo.id,
+                site / "audio/source.wav",
+                directory / f"{demo.id}.wav",
+            ],
+            check=True,
+        )
+    shutil.copyfile(DEMOS, site / "effects.json")
+    html = TEMPLATES.get_template("effects.html").render(demos=examples)
+    (site / "effects.html").write_text(html, encoding="utf-8")
 
 
 def write_catalogue(
@@ -77,7 +99,6 @@ def write_catalogue(
 ) -> None:
     """Write the previews, firmware, checksums and catalogue into a staged site."""
     (site / "firmware").mkdir()
-    rows = []
     sums = []
     entries = []
     for voice in [*voices, PASSTHROUGH]:
@@ -100,7 +121,6 @@ def write_catalogue(
                 ],
                 check=True,
             )
-        rows.append(row(voice, preview, images))
         entries.append(
             {
                 "id": voice.id,
@@ -108,26 +128,15 @@ def write_catalogue(
                 "revision": voice.revision,
                 "description": voice.description,
                 "preview": preview,
-                "engine": voice.engine,
+                "engine": voice.engine_tag,
                 "engineVersion": voice.engine_version,
-                "parameters": voice.parameters,
+                "parameters": voice.engine.model_dump(mode="json", by_alias=True),
                 "images": images,
             }
         )
 
-    index = site / "index.html"
-    heading = "<h1>Voicechanger</h1>"
-    home = index.read_text(encoding="utf-8")
-    if home.count(heading) != 1:
-        raise ValueError("missing Voicechanger heading in docs/index.html")
-    link = '<nav><a href="voices.html">Stock voices and firmware</a></nav>'
-    index.write_text(home.replace(heading, heading + "\n    " + link), encoding="utf-8")
-    template = Template(
-        Path(__file__).with_name("voices.html").read_text(encoding="utf-8")
-    )
-    (site / "voices.html").write_text(
-        template.substitute(rows="\n".join(rows)), encoding="utf-8"
-    )
+    html = TEMPLATES.get_template("voices.html").render(voices=entries, boards=BOARDS)
+    (site / "voices.html").write_text(html, encoding="utf-8")
     catalogue_data = {
         "schema": 1,
         "source": "audio/source.wav",

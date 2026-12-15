@@ -3,12 +3,29 @@
   "id": "swarm",
   "name": "Swarm",
   "revision": 1,
-  "engine": "swarm",
+  "engine": "spectral",
   "engineVersion": 1,
   "description": "A fluttering buzz shifts as you speak.",
   "parameters": {
     "attackMs": 2,
     "releaseMs": 22,
-    "gateDbfs": -51
+    "gateDbfs": -51,
+    "carrier": {
+      "type": "cluster",
+      "frequenciesHz": [
+        196,
+        257,
+        347
+      ]
+    },
+    "bands": "shift",
+    "mix": {
+      "type": "pulse",
+      "wet": 0.93,
+      "consonants": 0.33,
+      "dry": 0.08,
+      "pulseDepth": 0.71,
+      "pulseHz": 37
+    }
   }
 }

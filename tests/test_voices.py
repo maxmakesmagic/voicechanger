@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -13,7 +14,12 @@ from unittest.mock import patch
 
 from voicechanger import ROOT
 from voicechanger.catalogue import BOARDS, assemble, firmware
-from voicechanger.presets import PASSTHROUGH, Voice, catalogue, host_header
+from voicechanger.demos import demos
+from voicechanger.engines import MetallicEngine, SpectralEngine
+from voicechanger.filters import RingModulator
+from voicechanger.firmware import stage_sketch
+from voicechanger.pipeline import PipelineEngine
+from voicechanger.presets import MANIFEST, PASSTHROUGH, Voice, catalogue, host_header
 
 RENDERER = Path(
     os.environ.get("VOICECHANGER_RENDERER", ROOT / "build/audio_example_renderer")
@@ -41,10 +47,226 @@ class VoiceTest(unittest.TestCase):
         self.assertIn('id == "example"', header)
         self.assertIn("90.0f", header)
 
+    def test_engine_settings(self) -> None:
+        """Choose a parameter model from the engine tag and preserve the JSON."""
+        self.doc["parameters"]["feedback"] = [0.5, -0.25]
+        self.path.write_text(json.dumps(self.doc))
+        voice = Voice.read(self.path)
+        self.assertIsInstance(voice.engine, MetallicEngine)
+        self.assertEqual(voice.model_dump(mode="json", by_alias=True), self.doc)
+        self.assertEqual(
+            voice.expression,
+            "voicechanger::Metallic{voicechanger::Metallic::Preset{"
+            "52.0f, {79, 41}, {0.5f, -0.25f}}}",
+        )
+        choir = Voice.read(ROOT / "voices/choir/voice.json")
+        self.assertIsInstance(choir.engine, SpectralEngine)
+        self.assertIn("spectral::Chord", choir.expression)
+        self.assertIn("spectral::SmoothBass", choir.expression)
+        self.assertIn("spectral::AlignedMix", choir.expression)
+
+    def test_spectral_recipe(self) -> None:
+        """Combine independent choices without registering a new voice in code."""
+        doc = json.loads((ROOT / "voices/choir/voice.json").read_text())
+        doc.update(id="example", name="Example")
+        doc["parameters"].update(
+            carrier={"type": "cluster", "frequenciesHz": [110, 220, 330]},
+            bands="hold",
+            mix={"type": "high_pass", "wet": 1, "consonants": 0.25},
+        )
+        self.path.write_text(json.dumps(doc))
+        voice = Voice.read(self.path)
+        self.assertEqual(
+            voice.expression,
+            "voicechanger::spectral::Processor<voicechanger::spectral::Cluster, "
+            "voicechanger::spectral::HoldBands, voicechanger::spectral::HighPassMix>"
+            "{2.0f, 48.0f, -51.0f, {110.0f, 220.0f, 330.0f}, {1.0f, 0.25f}}",
+        )
+        doc["name"] = "Different name"
+        self.path.write_text(json.dumps(doc))
+        self.assertEqual(Voice.read(self.path).expression, voice.expression)
+
+    def test_spectral_limits(self) -> None:
+        """Reject unsafe frequencies, missing settings and unknown components."""
+        doc = json.loads((ROOT / "voices/choir/voice.json").read_text())
+        for change in [
+            {"carrier": {"type": "noise", "frequenciesHz": []}},
+            {"carrier": {"type": "chord", "frequenciesHz": [100, 150, 200]}},
+            {"carrier": {"type": "cluster", "frequenciesHz": [200, 150, 40]}},
+            {"carrier": {"type": "cluster", "frequenciesHz": [200, 150, True]}},
+            {"bands": "choir"},
+            {"mix": {"type": "high_pass", "wet": 1, "consonants": -0.1}},
+            {"mix": {"type": "duck", "wet": 1, "dry": 0.5}},
+            {"mix": doc["parameters"]["mix"] | {"dry": 2.1}},
+        ]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                MANIFEST.validate_python(
+                    doc | {"parameters": doc["parameters"] | change}
+                )
+
+    def test_manifest_schema(self) -> None:
+        """Make sure the generated schema describes the files in the catalogue."""
+        schema = MANIFEST.json_schema()
+        ring = schema["$defs"]["MetallicEngine"]["properties"]["ringHz"]
+        self.assertEqual((ring["minimum"], ring["maximum"]), (1, 20000))
+        tags = schema["discriminator"]
+        self.assertEqual(tags["propertyName"], "engine")
+        for voice in catalogue():
+            self.assertIn(voice.engine_tag, tags["mapping"])
+            doc = json.loads((ROOT / "voices" / voice.id / "voice.json").read_text())
+            self.assertEqual(voice.model_dump(mode="json", by_alias=True), doc)
+            self.assertEqual(voice.preset()["parameters"], doc["parameters"])
+
+    def test_duplicate_parameters(self) -> None:
+        """Reject duplicate keys before the JSON parser discards one value."""
+        self.doc["parameters"]["ringHz"] = 52
+        text = json.dumps(self.doc).replace(
+            '"ringHz": 52', '"ringHz": 10, "ringHz": 52'
+        )
+        self.path.write_text(text)
+        with self.assertRaisesRegex(ValueError, "duplicate key 'ringHz'"):
+            Voice.read(self.path)
+
+    def test_layered_voice(self) -> None:
+        """The board and preview must select the same ordered chain of stages."""
+        layers = [
+            {"gain": 0.7, "stages": [{"effect": "dry"}]},
+            {
+                "gain": 0.25,
+                "stages": [
+                    {"effect": "ring_modulator", "frequencyHz": 50},
+                    {"effect": "resonance", "delaySamples": 120, "feedback": 0.4},
+                ],
+            },
+        ]
+        self.doc.update(engine="pipeline", parameters={"layers": layers})
+        self.path.write_text(json.dumps(self.doc))
+        voice = Voice.read(self.path)
+        assert isinstance(voice.engine, PipelineEngine)
+        self.assertIsInstance(voice.engine.layers[1].stages[0], RingModulator)
+        self.assertIn("voicechanger::VoicePipeline{", voice.expression)
+        self.assertLess(
+            voice.expression.index("RingMod{"), voice.expression.index("Resonance{")
+        )
+        self.assertIn(f"render({voice.expression});", host_header([voice]))
+        stage_sketch(self.directory, voice)
+        header = (self.directory / "SelectedVoice.h").read_text()
+        self.assertIn(f"auto engine = {voice.expression};", header)
+        for name in ("SpeechAnalysis.h", "VoicePipeline.h", "VoiceEffects.h"):
+            self.assertTrue((self.directory / name).is_file())
+        self.assertNotIn("SpectralVoices.h", header)
+        self.assertNotIn("Metallic.h", header)
+
+    def test_firmware_files(self) -> None:
+        """Only copy the headers that the selected engine needs."""
+        common = {"VoiceControl.h", "VoiceStream.h", "SelectedVoice.h"}
+        spectral = {"SpectralVoices.h", "VocoderProcessor.h"}
+        for voice, headers, budget in [
+            (PASSTHROUGH, {"PassThrough.h"}, "passthrough"),
+            (
+                Voice.read(ROOT / "voices/foundry/voice.json"),
+                {"Metallic.h"},
+                "engine:metallic",
+            ),
+            (Voice.read(ROOT / "voices/choir/voice.json"), spectral, "choir"),
+        ]:
+            with self.subTest(voice=voice.id):
+                sketch = self.directory / voice.id
+                stage_sketch(sketch, voice)
+                self.assertTrue((sketch / f"{voice.id}.ino").is_file())
+                self.assertEqual({p.name for p in sketch.glob("*.h")}, common | headers)
+                self.assertEqual(voice.size_budget, budget)
+                self.assertIn(
+                    voice.expression, (sketch / "SelectedVoice.h").read_text()
+                )
+
+    def test_distinct_budgets(self) -> None:
+        """Prevent a pipeline ID from selecting a shared engine budget."""
+        for preset in ("foundry", "pitch-up", "pitch-down", "vocoder", "chorus"):
+            voice = Voice.read(ROOT / "voices" / preset / "voice.json")
+            self.assertEqual(voice.size_budget, f"engine:{voice.engine_tag}")
+            self.doc.update(
+                id=voice.engine_tag.replace("_", "-"),
+                engine="pipeline",
+                parameters={"layers": [{"gain": 1, "stages": [{"effect": "dry"}]}]},
+            )
+            pipeline = MANIFEST.validate_python(self.doc)
+            self.assertEqual(pipeline.size_budget, pipeline.id)
+            self.assertNotEqual(voice.size_budget, pipeline.size_budget)
+
+    def test_pipeline_headers(self) -> None:
+        """Share headers across layers and omit processors with zero gain."""
+        layers = []
+        for preset in ("foundry", "choir", "foundry"):
+            source = json.loads((ROOT / "voices" / preset / "voice.json").read_text())
+            stage = {"effect": source["engine"], **source["parameters"]}
+            layers.append({"gain": 0.25, "stages": [stage]})
+        self.doc.update(engine="pipeline", parameters={"layers": layers})
+        pipeline = {"VoicePipeline.h", "SpeechAnalysis.h", "Metallic.h"}
+        for gain in (0, 0.25):
+            layers[1]["gain"] = gain
+            voice = MANIFEST.validate_python(self.doc)
+            sketch = self.directory / str(gain)
+            stage_sketch(sketch, voice)
+            header = (sketch / "SelectedVoice.h").read_text()
+            self.assertEqual(header.count('#include "Metallic.h"'), 1)
+            self.assertEqual(voice.size_budget, "example")
+            expected = pipeline.copy()
+            if gain:
+                expected.update({"VocoderProcessor.h", "SpectralVoices.h"})
+            self.assertEqual({p.name for p in voice.engine.sources()}, expected)
+            for name in expected:
+                self.assertTrue((sketch / name).is_file())
+
+    def test_effect_sources(self) -> None:
+        """Compile source files separately and include only the selected headers."""
+        for preset, files in [
+            ("pitch-up", {"PitchShiftFFT.cpp", "PitchShiftFFT.h"}),
+            ("chorus", {"StereoChorus.cpp", "StereoChorus.h", "FractionalDelayLine.h"}),
+            ("vocoder", {"Vocoder.cpp", "Vocoder.h", "VocoderProcessor.h"}),
+        ]:
+            with self.subTest(preset=preset):
+                voice = Voice.read(ROOT / "voices" / preset / "voice.json")
+                sketch = self.directory / voice.id
+                stage_sketch(sketch, voice)
+                self.assertEqual({path.name for path in voice.engine.sources()}, files)
+                self.assertNotIn(".cpp", (sketch / "SelectedVoice.h").read_text())
+                for name in files:
+                    self.assertTrue((sketch / name).is_file())
+
+    def test_original_parameters(self) -> None:
+        """Reject values that the embedded effects cannot use."""
+        for preset, invalid in [
+            ("pitch-up", {"ratio": 0}),
+            ("pitch-down", {"ratio": 1e-50}),
+            ("pitch-up", {"ratio": 1e40}),
+            ("vocoder", {"carrierHz": 39}),
+            ("vocoder", {"noiseMix": 1.01}),
+            ("vocoder", {"releaseMs": -1}),
+            ("chorus", {"delayMs": 8, "depthMs": 8}),
+            ("chorus", {"delayMs": 40, "depthMs": 7}),
+            ("chorus", {"rateHz": 6}),
+            ("chorus", {"wet": -0.01}),
+        ]:
+            with (
+                self.subTest(preset=preset, invalid=invalid),
+                self.assertRaises(ValueError),
+            ):
+                doc = json.loads((ROOT / "voices" / preset / "voice.json").read_text())
+                doc["parameters"].update(invalid)
+                MANIFEST.validate_python(doc)
+
     def test_reject_invalid_manifests(self) -> None:
         """Reject malformed, unsupported and unstable presets."""
         for changes in [
             {"schema": 0},
+            {"schema": True},
+            {"schema": 1.0},
+            {"engineVersion": True},
+            {"description": "   "},
+            {"name": "\x1c"},
+            {"engine": "passthrough", "parameters": {}},
+            {"engine": "choir"},
             {"engineVersion": 2},
             {"engine": "unknown"},
             {"revision": True},
@@ -59,6 +281,9 @@ class VoiceTest(unittest.TestCase):
         for changes in [
             {"ringHz": float("nan")},
             {"ringHz": "52"},
+            {"ringHz": True},
+            {"ring_hz": 52},
+            {"tapSamples": [1.0, 2]},
             {"tapSamples": [2, 129]},
             {"tapSamples": [False, 1]},
             {"tapSamples": [1]},
@@ -138,26 +363,78 @@ class VoiceTest(unittest.TestCase):
         site.mkdir()
         stale = site / "retired-voice.hex"
         stale.touch()
-        assemble(RENDERER, self.directory / "firmware", site)
+        presets = catalogue()
+        presets[0] = presets[0].model_copy(
+            update={"name": 'A & "B"', "description": "<script>unsafe</script>"}
+        )
+        # Exercise every stage on a short phrase. The reference audio test
+        # and the site build use the full recording.
+        docs = self.directory / "docs"
+        shutil.copytree(ROOT / "docs", docs)
+        with (
+            wave.open(str(ROOT / "docs/audio/source.wav")) as original_wav,
+            wave.open(str(docs / "audio/source.wav"), "wb") as excerpt,
+        ):
+            excerpt.setparams(original_wav.getparams())
+            excerpt.writeframes(original_wav.readframes(2 * 44100))
+        with (
+            patch("voicechanger.catalogue.ROOT", self.directory),
+            patch("voicechanger.catalogue.catalogue", return_value=presets),
+        ):
+            assemble(RENDERER, self.directory / "firmware", site)
         self.assertFalse(stale.exists())
         voices = json.loads((site / "voices.json").read_text())["voices"]
-        self.assertEqual(len(voices), len(catalogue()) + 1)
+        self.assertEqual(len(voices), len(presets) + 1)
+        self.assertEqual(voices[0]["name"], presets[0].name)
+        self.assertIn('href="voices.html"', (site / "index.html").read_text())
+        html = (site / "voices.html").read_text()
+        self.assertIn('aria-label="A &amp; &#34;B&#34;"', html)
+        self.assertIn("&lt;script&gt;unsafe&lt;/script&gt;", html)
+        self.assertNotIn("<script>", html)
+        self.assertEqual(html.count("<audio controls"), len(voices))
+        self.assertIn('href="effects.html"', html)
+        effects = (site / "effects.html").read_text()
+        examples = demos(site / "effects.json")
+        self.assertEqual(examples, demos())
+        self.assertEqual(effects.count("<audio controls"), len(examples) + 1)
+        self.assertNotIn("firmware/", effects)
+        self.assertEqual(len(list((site / "firmware").iterdir())), len(voices) * 2)
         with wave.open(str(site / "audio/source.wav")) as source:
             frames = source.getnframes()
+            original = source.readframes(frames)
+        for demo in examples:
+            path = f"audio/effects/{demo.id}.wav"
+            self.assertIn(f'src="{path}"', effects)
+            with wave.open(str(site / path)) as preview:
+                self.assertEqual(preview.getframerate(), 44100)
+                self.assertEqual(preview.getnchannels(), 1)
+                samples = preview.readframes(frames)
+                self.assertTrue(any(samples), demo.id)
+                self.assertNotEqual(samples, original, demo.id)
         for voice in voices:
+            self.assertIn(f'src="{voice["preview"]}"', html)
             self.assertEqual({i["board"] for i in voice["images"]}, set(BOARDS))
             with wave.open(str(site / voice["preview"])) as preview:
-                self.assertEqual(preview.getnchannels(), 1)
+                stereo = voice["engine"] == "chorus" or voice["parameters"].get(
+                    "chorus"
+                )
+                self.assertEqual(preview.getnchannels(), 2 if stereo else 1)
                 self.assertEqual(preview.getframerate(), 44100)
                 self.assertEqual(preview.getsampwidth(), 2)
                 self.assertTrue(any(preview.readframes(frames)))
-                if voice["id"] == "passthrough":
+                if voice["engine"] in (
+                    "passthrough",
+                    "pitch_shift",
+                    "vocoder",
+                    "chorus",
+                ):
                     self.assertEqual(preview.getnframes(), frames)
                 else:
                     self.assertGreaterEqual(preview.getnframes(), frames + 2 * 44100)
                     preview.setpos(preview.getnframes() - 4200)
                     self.assertFalse(any(preview.readframes(4200)))
             for image in voice["images"]:
+                self.assertIn(f'download href="firmware/{image["file"]}"', html)
                 data = (site / "firmware" / image["file"]).read_bytes()
                 self.assertEqual(hashlib.sha256(data).hexdigest(), image["sha256"])
         for name in ("index.html", "voices.html", "install.html", "SHA256SUMS"):

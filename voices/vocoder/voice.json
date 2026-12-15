@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "vocoder",
+  "name": "Vocoder",
+  "revision": 1,
+  "engine": "vocoder",
+  "engineVersion": 1,
+  "description": "A low buzzing note takes the shape of your words.",
+  "parameters": {
+    "carrierHz": 110,
+    "attackMs": 2,
+    "releaseMs": 35,
+    "noiseMix": 0.25,
+    "gateDbfs": -60
+  }
+}

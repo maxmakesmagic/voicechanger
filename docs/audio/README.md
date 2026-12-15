@@ -36,9 +36,9 @@ ffmpeg -y -i /tmp/voicechanger-upstream.flac \
 
 ## Processed examples
 
-`tools/render-audio-examples.sh` regenerates every processed file using the
-production effect classes and their public `AudioStream::update()` methods. No
-post-effect gain adjustment or loudness normalization is applied:
+`tools/render-audio-examples.sh` regenerates the examples with the
+[voice manifests](../../voices/) and the same C++ processors as the board.
+The renderer keeps the original output levels.
 
 | File | Processing | Channels |
 |---|---|---:|
@@ -50,8 +50,8 @@ post-effect gain adjustment or loudness normalization is applied:
 
 The vocoder's input gate prevents the source recording's low-level noise floor
 from holding the synthetic carrier open between spoken phrases.
-Its demo preset uses faster envelope timing and more carrier noise than the
-live sketch default so that this recording's consonants remain clear.
+The [vocoder preset](../../voices/vocoder/voice.json) mixes noise into the
+carrier to keep consonants clear.
 
 The renderer reads mono 44.1 kHz PCM16 WAV files in 128-sample blocks.
 It removes the pitch shifter's processing latency from the output.

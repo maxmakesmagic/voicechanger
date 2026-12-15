@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Voicechanger stock voices</title>
+    <link rel="stylesheet" href="audio.css">
+  </head>
+  <body class="voices">
+    <nav>
+      <a href="index.html">Audio samples</a>
+      <a href="effects.html">Individual effects</a>
+      <a href="install.html">Installation and recovery</a>
+    </nav>
+    <main>
+      <h1>Stock voices</h1>
+      <p>Choose your Teensy model to download a voice.</p>
+      {% for voice in voices %}
+      <section id="{{ voice.id }}">
+        <div><h2>{{ voice.name }}</h2><p>{{ voice.description }}</p></div>
+        <div class="downloads">
+          {%- for image in voice.images -%}
+          {% set board = boards[image.board] -%}
+          <a download href="firmware/{{ image.file }}" aria-label="{{ voice.name }} for {{ board }}">{{ board }}</a>{{ " " if not loop.last }}
+          {%- endfor -%}
+        </div>
+        <audio controls preload="metadata" aria-label="{{ voice.name }}" src="{{ voice.preview }}">
+          <a href="{{ voice.preview }}">{{ voice.name }} WAV</a>
+        </audio>
+      </section>
+      {% endfor %}
+    </main>
+    <footer>
+      <nav>
+        <a href="voices.json">Versions and memory use</a>
+        <a href="SHA256SUMS">Firmware checksums</a>
+        <a href="https://github.com/maxmakesmagic/voicechanger/blob/main/docs/audio/README.md">Recording credits</a>
+      </nav>
+    </footer>
+  </body>
+</html>

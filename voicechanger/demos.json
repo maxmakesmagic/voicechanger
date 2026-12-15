@@ -1,0 +1,193 @@
+[
+  {
+    "id": "formant-shift",
+    "name": "Formant shift",
+    "description": "The vowels sound deeper while the speaker keeps the same pitch.",
+    "stage": {"effect": "formant_shift", "ratio": 0.73}
+  },
+  {
+    "id": "pitch-quantizer",
+    "name": "Pitch quantization",
+    "description": "The pitch of each vowel pulls toward the nearest musical note.",
+    "stage": {"effect": "pitch_quantizer", "strength": 1}
+  },
+  {
+    "id": "harmony",
+    "name": "Harmony",
+    "description": "A second voice speaks the same words seven semitones higher.",
+    "stage": {"effect": "harmony", "semitones": 7, "mix": 0.45}
+  },
+  {
+    "id": "subharmonic",
+    "name": "Subharmonic",
+    "description": "A low tone follows the speaker’s pitch one octave below the voice.",
+    "stage": {"effect": "harmonic", "ratio": 0.5}
+  },
+  {
+    "id": "servo",
+    "name": "Servo",
+    "description": "The louder the speaker gets, the higher this whine climbs.",
+    "stage": {"effect": "servo", "minHz": 100, "maxHz": 900}
+  },
+  {
+    "id": "frequency-shift",
+    "name": "Frequency shift",
+    "description": "Moving every tone up by 47 Hz makes the voice sound out of tune with itself.",
+    "stage": {"effect": "frequency_shift", "shiftHz": 47}
+  },
+  {
+    "id": "ring-modulator",
+    "name": "Ring modulation",
+    "description": "A metallic buzz follows the rhythm of the words.",
+    "stage": {"effect": "ring_modulator", "frequencyHz": 74}
+  },
+  {
+    "id": "tremolo",
+    "name": "Tremolo",
+    "description": "The volume dips six times a second.",
+    "stage": {"effect": "tremolo", "rateHz": 6, "depth": 0.9}
+  },
+  {
+    "id": "comb-filter",
+    "name": "Comb filter",
+    "description": "A very short echo makes the voice ring like speech inside a helmet.",
+    "stage": {"effect": "resonance", "delaySamples": 151, "feedback": 0.68}
+  },
+  {
+    "id": "flanger",
+    "name": "Flanging",
+    "description": "A hollow sound sweeps up and down through the words.",
+    "stage": {"effect": "flanger", "rateHz": 0.55, "depthMs": 5, "wet": 0.5}
+  },
+  {
+    "id": "multi-tap-delay",
+    "name": "Multi-tap delay",
+    "description": "Each word repeats twice, first after 180 milliseconds and again after 400.",
+    "stage": {"effect": "multi_tap_delay", "tapMs": [180, 400], "gains": [0.5, 0.32], "dry": 0.8}
+  },
+  {
+    "id": "granular",
+    "name": "Granular synthesis",
+    "description": "Short pieces of each word skip and repeat out of order.",
+    "stage": {"effect": "granular", "grainMs": 52, "scatterMs": 165, "wet": 1}
+  },
+  {
+    "id": "convolution",
+    "name": "Convolution",
+    "description": "A short blur softens the sharp edges of sounds like “s” and “t”.",
+    "stage": {
+      "effect": "convolution",
+      "impulse": [0.01, 0.02, 0.04, 0.06, 0.07, 0.09, 0.1, 0.11, 0.11, 0.1, 0.09, 0.07, 0.06, 0.04, 0.02, 0.01]
+    }
+  },
+  {
+    "id": "band-pass",
+    "name": "Band-pass filter",
+    "description": "The voice loses its bass and treble and sounds like a telephone call.",
+    "stage": {"effect": "band_pass", "lowHz": 450, "highHz": 2700}
+  },
+  {
+    "id": "resonant-filter",
+    "name": "Resonant filter",
+    "description": "A narrow peak near 900 Hz makes some vowels ring like a hollow tube.",
+    "stage": {"effect": "resonant_filter", "frequencyHz": 900, "q": 4}
+  },
+  {
+    "id": "bit-crusher",
+    "name": "Bit crushing",
+    "description": "The voice breaks into coarse digital crackles as each word trails off.",
+    "stage": {"effect": "bit_crusher", "bits": 5}
+  },
+  {
+    "id": "sample-rate-reducer",
+    "name": "Sample-rate reduction",
+    "description": "Keeping one sample in twelve gives consonants a rough, buzzy edge.",
+    "stage": {"effect": "sample_rate_reducer", "factor": 12}
+  },
+  {
+    "id": "soft-clip",
+    "name": "Soft clipping",
+    "description": "The voice gets louder and the strongest syllables take on a growl.",
+    "stage": {"effect": "soft_clip", "drive": 4}
+  },
+  {
+    "id": "compressor",
+    "name": "Dynamic compression",
+    "description": "Loud syllables drop closer to the level of the quiet ones.",
+    "stage": {"effect": "compressor", "thresholdDbfs": -21, "ratio": 6}
+  },
+  {
+    "id": "noise-injection",
+    "name": "Noise injection",
+    "description": "Radio static rises and falls with the voice.",
+    "stage": {"effect": "noise_injection", "amount": 0.2}
+  },
+  {
+    "id": "squelch",
+    "name": "Squelch",
+    "description": "The sound cuts out on quiet syllables and returns on louder ones.",
+    "stage": {"effect": "squelch", "thresholdDbfs": -16, "holdMs": 45}
+  },
+  {
+    "id": "channel-vocoder",
+    "name": "Channel vocoder",
+    "description": "A steady buzzing note takes on the vowels and rhythm of the words.",
+    "stage": {"effect": "vocoder", "carrierHz": 110, "attackMs": 2, "releaseMs": 35, "noiseMix": 0.25, "gateDbfs": -60}
+  },
+  {
+    "id": "spectral-freeze",
+    "name": "Spectral freeze",
+    "description": "The last strong vowel keeps sounding after the speaker stops.",
+    "stage": {
+      "effect": "spectral",
+      "carrier": {"type": "sawtooth", "frequencyHz": 110, "noiseMix": 0.25},
+      "attackMs": 2,
+      "releaseMs": 35,
+      "gateDbfs": -60,
+      "bands": "freeze",
+      "mix": {"type": "aligned", "wet": 0.9, "dry": 0, "consonants": 0}
+    }
+  },
+  {
+    "id": "spectral-smear",
+    "name": "Spectral smearing",
+    "description": "Each syllable fades into the next and blurs the edges of the words.",
+    "stage": {
+      "effect": "spectral",
+      "carrier": {"type": "sawtooth", "frequencyHz": 110, "noiseMix": 0.25},
+      "attackMs": 2,
+      "releaseMs": 35,
+      "gateDbfs": -60,
+      "bands": "smear",
+      "mix": {"type": "aligned", "wet": 0.9, "dry": 0, "consonants": 0}
+    }
+  },
+  {
+    "id": "spectral-invert",
+    "name": "Spectral inversion",
+    "description": "Low sounds turn into a high hiss and sharp consonants bring out the bass.",
+    "stage": {
+      "effect": "spectral",
+      "carrier": {"type": "sawtooth", "frequencyHz": 110, "noiseMix": 0.25},
+      "attackMs": 2,
+      "releaseMs": 35,
+      "gateDbfs": -60,
+      "bands": "invert",
+      "mix": {"type": "aligned", "wet": 0.9, "dry": 0, "consonants": 0}
+    }
+  },
+  {
+    "id": "spectral-delay",
+    "name": "Spectral delay",
+    "description": "The bass arrives first and the higher sounds follow in a rising sweep.",
+    "stage": {
+      "effect": "spectral",
+      "carrier": {"type": "sawtooth", "frequencyHz": 110, "noiseMix": 0.25},
+      "attackMs": 2,
+      "releaseMs": 35,
+      "gateDbfs": -60,
+      "bands": "delay",
+      "mix": {"type": "aligned", "wet": 0.9, "dry": 0, "consonants": 0}
+    }
+  }
+]

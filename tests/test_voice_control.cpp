@@ -1,5 +1,5 @@
 #include "Metallic.h"
-#include "StockVoice.h"
+#include "VoiceStream.h"
 
 #include <algorithm>
 #include <array>
@@ -82,23 +82,53 @@ struct TestEngine {
   void reset() { ++resets; }
 };
 
+// Opposite outputs expose swapped channels and fades from the wrong sample.
+struct StereoTestEngine : TestEngine {
+  static constexpr bool stereo = true;
+  int fallbacks = 0;
+
+  void processBlock(int16_t *left, int16_t *right)
+  {
+    if (!right) {
+      ++blocks;
+      ++fallbacks;
+      return;
+    }
+    TestEngine::processBlock(left);
+    std::fill_n(right, AUDIO_BLOCK_SAMPLES, 8192);
+  }
+};
+
+static_assert(!isStereo<TestEngine>);
+static_assert(isStereo<StereoTestEngine>);
+
+template <class Engine>
 void testTransitions(OffMode mode)
 {
-  TestEngine engine;
-  VoiceControl<TestEngine> control{engine, mode};
+  Engine engine;
+  VoiceControl<Engine> control{engine, mode};
   const int off = mode == OffMode::Mute ? 0 : 4096;
-  const int step = (off + 8192) / 256;
-  Block samples{};
-  control.processBlock(samples.data());
+  const int leftStep = (off + 8192) / 256;
+  const int rightStep = (off - 8192) / 256;
+  Block left{}, right{};
+  auto process = [&] {
+    left.fill(4096);
+    control.processBlock(left.data(), isStereo<Engine> ? right.data() : nullptr);
+  };
+  process();
   control.setEnabled(false);
 
-  int expected = -8192;
+  int expectedLeft = -8192;
+  int expectedRight = 8192;
   for (int block = 0; block < 2; ++block) {
-    samples.fill(4096);
-    control.processBlock(samples.data());
-    for (int sample : samples) {
-      expected += step;
-      require(sample == expected, "wrong fade to off");
+    process();
+    for (int i = 0; i < AUDIO_BLOCK_SAMPLES; ++i) {
+      expectedLeft += leftStep;
+      expectedRight += rightStep;
+      require(left[i] == expectedLeft, "wrong fade to off");
+      if constexpr (isStereo<Engine>) {
+        require(right[i] == expectedRight, "wrong right fade to off");
+      }
     }
   }
   require(engine.resets == 0, "callback performed a foreground reset");
@@ -106,23 +136,30 @@ void testTransitions(OffMode mode)
   control.service();
   require(engine.resets == 1, "switching off must reset exactly once");
 
-  samples.fill(INT16_MAX);
-  samples[0] = INT16_MIN;
-  const Block input = samples;
-  control.processBlock(samples.data());
-  require(samples == (mode == OffMode::Mute ? Block{} : input),
+  left.fill(INT16_MAX);
+  left[0] = INT16_MIN;
+  const Block input = left;
+  right.fill(1234);
+  control.processBlock(left.data(), isStereo<Engine> ? right.data() : nullptr);
+  require(left == (mode == OffMode::Mute ? Block{} : input),
           "off mode altered dry samples or leaked audio while muted");
+  if constexpr (isStereo<Engine>) {
+    require(right == left, "off mode did not copy bypass or mute to the right");
+  }
   require(engine.blocks == 1, "engine recorded speech while off");
 
   control.setEnabled(true);
   for (int block = 0; block < 9; ++block) {
-    samples.fill(4096);
-    control.processBlock(samples.data());
-    for (int sample : samples) {
+    process();
+    for (int i = 0; i < AUDIO_BLOCK_SAMPLES; ++i) {
       if (block >= 7) {
-        expected -= step;
+        expectedLeft -= leftStep;
+        expectedRight -= rightStep;
       }
-      require(sample == expected, "wrong priming delay or fade to wet");
+      require(left[i] == expectedLeft, "wrong priming delay or fade to wet");
+      if constexpr (isStereo<Engine>) {
+        require(right[i] == expectedRight, "wrong right priming delay or fade to wet");
+      }
     }
   }
   require(engine.blocks == 10, "engine did not run during priming");
@@ -172,7 +209,7 @@ void testAudioStream()
 {
   AudioStream::resetTestState();
   Metallic engine{foundry};
-  StockVoice<Metallic> stream{engine};
+  VoiceStream<Metallic> stream{engine};
   stream.update();
   require(AudioStream::transmissionCount() == 0 && AudioStream::releaseCount() == 0,
           "stream produced output without input");
@@ -200,17 +237,86 @@ void testAudioStream()
   AudioStream::resetTestState();
 }
 
+void testStereoStream()
+{
+  AudioStream::resetTestState();
+  StereoTestEngine engine;
+  VoiceStream<StereoTestEngine> stream{engine, OffMode::Mute};
+  stream.update();
+  require(AudioStream::transmissionCount() == 0 && AudioStream::releaseCount() == 0 &&
+            !AudioStream::hasOutstandingBlocks(),
+          "stereo stream allocated or transmitted without input");
+
+  audio_block_t input{};
+  auto process = [&](bool fail) {
+    std::fill_n(input.data, AUDIO_BLOCK_SAMPLES, 4096);
+    const auto releases = AudioStream::releaseCount();
+    const auto count = AudioStream::channelTransmissionCount(0);
+    AudioStream::setTestAllocationFailure(fail);
+    AudioStream::queueTestInput(&input);
+    stream.update();
+    require(AudioStream::channelTransmissionCount(0) == count + 1 &&
+              AudioStream::channelTransmissionCount(1) == count + 1 &&
+              AudioStream::lastTransmitted(0) == &input &&
+              (AudioStream::lastTransmitted(1) == &input) == fail,
+            "stereo stream sent the wrong blocks");
+    require(AudioStream::releaseCount() == releases + (fail ? 1 : 2) &&
+              !AudioStream::hasOutstandingBlocks() &&
+              AudioStream::ownershipErrorCount() == 0,
+            "stereo stream lost ownership of an audio block");
+  };
+  auto check = [](int left, int right) {
+    const auto *l = AudioStream::transmittedSnapshot(0);
+    const auto *r = AudioStream::transmittedSnapshot(1);
+    for (int i = 0; i < AUDIO_BLOCK_SAMPLES; ++i) {
+      require(l->data[i] == left && r->data[i] == right, "wrong stereo output");
+    }
+  };
+
+  process(false);
+  check(-8192, 8192);
+  process(true);
+  check(4096, 4096);
+  require(engine.blocks == 2 && engine.fallbacks == 1,
+          "allocation failure stopped the engine clock");
+
+  stream.control.setEnabled(false);
+  process(false);
+  require(input.data[0] == 4080 && AudioStream::transmittedSnapshot(1)->data[0] == 4080,
+          "fade did not start from the last dry block on both channels");
+  process(false);
+  stream.control.service();
+  process(true);
+  check(0, 0);
+  require(engine.blocks == 2 && engine.resets == 1, "mute fed audio to the engine");
+
+  stream.control.setEnabled(true);
+  process(true);
+  check(4096, 4096);
+  for (int block = 0; block < 8; ++block) {
+    process(false);
+  }
+  require(input.data[AUDIO_BLOCK_SAMPLES - 1] == -8192 &&
+            AudioStream::transmittedSnapshot(1)->data[AUDIO_BLOCK_SAMPLES - 1] == 8192 &&
+            engine.blocks == 11 && engine.fallbacks == 2,
+          "a missed right block delayed stereo recovery");
+  AudioStream::resetTestState();
+}
+
 } // namespace
 
 int main()
 {
   try {
     testMetallic();
-    testTransitions(OffMode::Bypass);
-    testTransitions(OffMode::Mute);
+    testTransitions<TestEngine>(OffMode::Bypass);
+    testTransitions<TestEngine>(OffMode::Mute);
+    testTransitions<StereoTestEngine>(OffMode::Bypass);
+    testTransitions<StereoTestEngine>(OffMode::Mute);
     testRapidReactivation();
     testSwitch();
     testAudioStream();
+    testStereoStream();
   } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
     return 1;
