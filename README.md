@@ -123,7 +123,8 @@ on `main`, the workflow publishes the complete `docs/` directory to GitHub
 Pages. Enable it once in the repository settings by selecting **GitHub
 Actions** as the Pages build source. The WAV links above remain a fallback
 without Pages. [`docs/audio/README.md`](docs/audio/README.md) records the
-source, CC0 dedication, transformations, parameters, and hashes.
+source, CC0 dedication, and original FLAC checksum. It also explains how to
+reproduce the examples.
 
 The vocoder demo uses a faster, more consonant-forward preset than the live
 sketch default because it is clearer on the source recording. Both presets run

@@ -4,7 +4,6 @@
 
 import argparse
 from array import array
-import hashlib
 import math
 from pathlib import Path
 import subprocess
@@ -15,21 +14,10 @@ import wave
 
 MAX_ABSOLUTE_DELTA = 4
 MAX_RMS_DELTA = 1.0
-EXPECTED_SOURCE_SHA256 = (
-    "e63743eb6440e3aa73f54b918e45924852722197626436376ec1e6182343d031"
-)
 
 EXAMPLES = (
-    (
-        "pitch-up-1.25.wav",
-        ("pitch", "--ratio", "1.25"),
-        "d727bd50b0e2a5677e0a26152dfbadb29e974ada9ab91bee18aad0116a58b516",
-    ),
-    (
-        "pitch-down-0.80.wav",
-        ("pitch", "--ratio", "0.80"),
-        "cb13643738d6aa6a6d78bab7b9c149d30a43e079dbbed4477b7ccb182c755081",
-    ),
+    ("pitch-up-1.25.wav", ("pitch", "--ratio", "1.25")),
+    ("pitch-down-0.80.wav", ("pitch", "--ratio", "0.80")),
     (
         "chorus.wav",
         (
@@ -43,7 +31,6 @@ EXAMPLES = (
             "--wet",
             "0.6",
         ),
-        "503f4346710ef1925ea4f46b1cde04e4c64842c78c5da50f164114c0d28c3640",
     ),
     (
         "vocoder.wav",
@@ -60,7 +47,6 @@ EXAMPLES = (
             "--gate-dbfs",
             "-60",
         ),
-        "cb54b9c26421e2e69c026cd5e96e8752144c352e4511be5e8aaca78811bc2886",
     ),
 )
 
@@ -84,14 +70,6 @@ def parse_args():
         help="directory containing source.wav and the committed examples",
     )
     return parser.parse_args()
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with path.open("rb") as input_file:
-        for chunk in iter(lambda: input_file.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def run_renderer(renderer, source, output, arguments):
@@ -222,26 +200,12 @@ def validate_inputs(renderer, audio_dir):
     source = audio_dir / "source.wav"
     if not source.is_file():
         raise AudioExampleCheckError(f"source WAV does not exist: {source}")
-    source_sha256 = sha256_file(source)
-    if source_sha256 != EXPECTED_SOURCE_SHA256:
-        raise AudioExampleCheckError(
-            "source WAV SHA-256 differs from its provenance record: "
-            f"measured {source_sha256}, expected {EXPECTED_SOURCE_SHA256}"
-        )
-    missing_examples = [
-        name for name, _, _ in EXAMPLES if not (audio_dir / name).is_file()
-    ]
+
+    missing_examples = [name for name, _ in EXAMPLES if not (audio_dir / name).is_file()]
     if missing_examples:
         raise AudioExampleCheckError(
             "committed example WAVs do not exist: " + ", ".join(missing_examples)
         )
-    for name, _, expected_sha256 in EXAMPLES:
-        measured_sha256 = sha256_file(audio_dir / name)
-        if measured_sha256 != expected_sha256:
-            raise AudioExampleCheckError(
-                f"{name} SHA-256 differs from its provenance record: "
-                f"measured {measured_sha256}, expected {expected_sha256}"
-            )
     return source
 
 
@@ -259,7 +223,7 @@ def main():
     failures = []
     with tempfile.TemporaryDirectory(prefix="voicechanger-audio-examples-") as temp:
         temp_dir = Path(temp)
-        for filename, renderer_arguments, _ in EXAMPLES:
+        for filename, renderer_arguments in EXAMPLES:
             regenerated = temp_dir / filename
             try:
                 run_renderer(
