@@ -20,8 +20,8 @@
       <ol>
         <li>Disconnect power. Fit the shield according to the board pin labels.</li>
         <li>Connect the microphone to MIC and GND on the shield.</li>
-        <li>Connect one line output and its ground to the speaker. Both outputs
-          carry the same mono signal. Keep the headphone jack separate.</li>
+        <li>For a single speaker, connect one line output and its ground.
+          For stereo, connect both channels. Keep the headphone jack separate.</li>
         <li>If you use a switch, connect it between pin 2 and GND. Open selects the effect.
           Closed passes the microphone through unchanged.</li>
       </ol>
@@ -40,6 +40,18 @@
       </ol>
       <p>The board runs the installed voice on USB power without a computer.
         To change voices, repeat the programming steps with another image.</p>
+      <h2>Record over USB</h2>
+      <p>Connect the Teensy to your computer with a USB data cable.
+        USB supplies power and carries the same audio as the headphones.
+        Mono voices play on both channels. Stereo voices keep their left and right channels.</p>
+      <p>In Audacity, open <strong>Audio Setup</strong>. If Audacity was
+        already open when you connected the board, select <strong>Rescan Audio Devices</strong>.</p>
+      <ol>
+        <li>Under <strong>Recording Device</strong>, select the input named
+          <strong>Teensy MIDI/Audio</strong>. Keep your usual playback device.</li>
+        <li>Set <strong>Recording Channels</strong> to stereo and the project sample rate to 44,100 Hz.</li>
+        <li>Press <strong>Record</strong> and speak into the microphone.</li>
+      </ol>
       <h2>Recovery</h2>
       <p>If you fitted a switch, close it to hear dry speech. To remove
         the effect, repeat the programming steps with the passthrough file.
