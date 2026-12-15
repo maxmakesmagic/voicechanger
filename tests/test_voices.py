@@ -20,7 +20,10 @@ from voices import PASSTHROUGH, Voice, catalogue, host_header
 
 
 class VoiceTest(unittest.TestCase):
-    def setUp(self):
+    """Test preset validation and catalogue output without a Teensy."""
+
+    def setUp(self) -> None:
+        """Create a temporary preset based on Foundry."""
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.directory = Path(work.name)
@@ -29,14 +32,16 @@ class VoiceTest(unittest.TestCase):
         self.doc = json.loads((ROOT / "voices/foundry/voice.json").read_text())
         self.doc["id"] = self.path.parent.name
 
-    def test_new_voice_only_needs_a_manifest(self):
+    def test_new_voice_only_needs_a_manifest(self) -> None:
+        """A new preset must appear in the generated C++ header."""
         self.doc["parameters"]["ringHz"] = 90
         self.path.write_text(json.dumps(self.doc))
         header = host_header(catalogue(self.directory))
         self.assertIn('id == "example"', header)
         self.assertIn("90.0f", header)
 
-    def test_reject_invalid_manifests(self):
+    def test_reject_invalid_manifests(self) -> None:
+        """Reject malformed, unsupported and unstable presets."""
         for changes in [
             {"schema": 0},
             {"engineVersion": 2},
@@ -78,7 +83,8 @@ class VoiceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Voice.read(self.path)
 
-    def test_missing_or_modified_firmware(self):
+    def test_missing_or_modified_firmware(self) -> None:
+        """Reject missing images, changed bytes and mismatched settings."""
         board = "teensy40"
         voice = PASSTHROUGH
         path = self.directory / board / f"{voice.stem}-{board}.hex"
@@ -99,7 +105,8 @@ class VoiceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             firmware(voice, board, self.directory)
 
-    def test_renderer_with_old_presets(self):
+    def test_renderer_with_old_presets(self) -> None:
+        """Require a rebuild when the renderer contains stale presets."""
         stale = patch("build_catalogue.subprocess.check_output", return_value=b"[]")
         with (
             stale,
@@ -107,8 +114,8 @@ class VoiceTest(unittest.TestCase):
         ):
             assemble(RENDERER, self.directory, self.directory / "site")
 
-    def test_catalogue(self):
-        # No uploads or device connections. Use a different fixture per board.
+    def test_catalogue(self) -> None:
+        """Match each rendered preview to distinct firmware for both boards."""
         for voice in [*catalogue(), PASSTHROUGH]:
             for board in BOARDS:
                 folder = self.directory / "firmware" / board

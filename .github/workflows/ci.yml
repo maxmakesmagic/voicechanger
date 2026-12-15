@@ -9,6 +9,17 @@ permissions:
   contents: read
 
 jobs:
+  python-lint:
+    name: Python lint and types
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv run --locked ruff check
+      - run: uv run --locked ruff format --check
+      - run: uv run --locked ty check --error-on-warning
+
   native-tests:
     name: Native tests (ASan/UBSan)
     runs-on: ubuntu-latest
@@ -165,6 +176,7 @@ jobs:
   success:
     name: Success
     needs:
+      - python-lint
       - native-tests
       - native-benchmark
       - arduino-compile
@@ -176,11 +188,13 @@ jobs:
     steps:
       - name: Require all checks to pass
         env:
+          PYTHON_RESULT: ${{ needs.python-lint.result }}
           TESTS_RESULT: ${{ needs.native-tests.result }}
           BENCHMARK_RESULT: ${{ needs.native-benchmark.result }}
           ARDUINO_RESULT: ${{ needs.arduino-compile.result }}
           CATALOGUE_RESULT: ${{ needs.catalogue.result }}
         run: |
+          test "$PYTHON_RESULT" = success
           test "$TESTS_RESULT" = success
           test "$BENCHMARK_RESULT" = success
           test "$ARDUINO_RESULT" = success

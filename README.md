@@ -134,10 +134,23 @@ The vocoder demo uses a faster, more consonant-forward preset than the live
 sketch default because it is clearer on the source recording. Both presets run
 through the same production vocoder implementation.
 
+## Python tools
+
+The scripts use the Python 3.9+ standard library. From the repository root,
+use uv to run Ruff and ty with the versions in [uv.lock](uv.lock).
+
+```sh
+uv run --locked ruff check
+uv run --locked ruff format --check
+uv run --locked ty check --error-on-warning
+```
+
+CI runs these commands on the tools, tests and CI scripts. The `Success`
+job requires all three commands to pass.
+
 ## [`tests/`](tests/)
 
-The renderer and catalogue tests require Python 3.9 or later. The stock
-voice tests cover the manifests, playback, bypass, mute, cancellation of
+The stock voice tests cover the manifests, playback, bypass, mute, cancellation of
 delayed sounds and the pairing of previews with board images.
 
 The native test targets compile the production effect implementations against

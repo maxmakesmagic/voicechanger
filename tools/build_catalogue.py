@@ -10,23 +10,37 @@ import tempfile
 from html import escape
 from pathlib import Path
 from string import Template
+from typing import TypedDict
 
-from voices import PASSTHROUGH, ROOT, catalogue
+from voices import PASSTHROUGH, ROOT, Voice, catalogue
 
 BOARDS = {"teensy40": "Teensy 4.0", "teensy41": "Teensy 4.1"}
 
 
-def firmware(voice, board, directory):
+class Image(TypedDict):
+    """Details of one firmware download in the public catalogue."""
+
+    board: str
+    file: str
+    sha256: str
+    bytes: dict[str, int]
+
+
+def firmware(voice: Voice, board: str, directory: Path) -> tuple[Path, Image]:
+    """Match the firmware record to the preset and the compiled file."""
     expected = voice.image_info(board)
-    path = directory / board / expected["file"]
+    path = directory / board / voice.image_name(board)
     record = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
     expected["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
     if any(record.get(k) != v for k, v in expected.items()):
         raise ValueError(f"{path} does not match its firmware record")
-    return path, record
+    return path, Image(
+        board=board, file=path.name, sha256=record["sha256"], bytes=record["bytes"]
+    )
 
 
-def row(voice, preview, images):
+def row(voice: Voice, preview: str, images: list[Image]) -> str:
+    """Render the audio player and board links for one voice."""
     label = escape(voice.name)
     links = " ".join(
         f'<a download href="firmware/{image["file"]}" '
@@ -42,7 +56,8 @@ def row(voice, preview, images):
       </section>"""
 
 
-def assemble(renderer, firmware_dir, site):
+def assemble(renderer: Path, firmware_dir: Path, site: Path) -> None:
+    """Replace the site only after all previews and downloads are ready."""
     voices = catalogue()
     compiled = json.loads(subprocess.check_output([renderer, "voices"]))
     if compiled != [voice.preset() for voice in voices]:
@@ -57,7 +72,10 @@ def assemble(renderer, firmware_dir, site):
         staging.rename(site)
 
 
-def write_catalogue(voices, renderer, firmware_dir, site):
+def write_catalogue(
+    voices: list[Voice], renderer: Path, firmware_dir: Path, site: Path
+) -> None:
+    """Write the previews, firmware, checksums and catalogue into a staged site."""
     (site / "firmware").mkdir()
     rows = []
     sums = []
@@ -67,14 +85,7 @@ def write_catalogue(voices, renderer, firmware_dir, site):
         for board in BOARDS:
             path, image = firmware(voice, board, firmware_dir)
             shutil.copyfile(path, site / "firmware" / path.name)
-            images.append(
-                {
-                    "board": board,
-                    "file": path.name,
-                    "sha256": image["sha256"],
-                    "bytes": image["bytes"],
-                }
-            )
+            images.append(image)
             sums.append(f"{image['sha256']}  firmware/{path.name}")
         preview = "audio/source.wav"
         if voice != PASSTHROUGH:

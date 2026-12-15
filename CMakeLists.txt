@@ -57,7 +57,7 @@ function(voicechanger_configure_native_target target)
 endfunction()
 
 if(VOICECHANGER_BUILD_AUDIO_RENDERER)
-  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
   set(preset_header "${CMAKE_CURRENT_BINARY_DIR}/VoicePresets.h")
   # Scan on each build so removed presets cannot survive in the renderer.
   # The generator only rewrites the header if the contents change.

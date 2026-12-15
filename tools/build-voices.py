@@ -9,10 +9,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from voices import PASSTHROUGH, ROOT, catalogue
+from voices import PASSTHROUGH, ROOT, Voice, catalogue
 
 
-def stage_sketch(sketch, voice):
+def stage_sketch(sketch: Path, voice: Voice) -> None:
+    """Prepare an Arduino sketch that selects one voice at compile time."""
     sketch.mkdir(parents=True, exist_ok=True)
     stock = ROOT / "stock"
     shutil.copyfile(stock / "firmware/firmware.ino", sketch / "stock.ino")
@@ -33,7 +34,8 @@ def stage_sketch(sketch, voice):
     )
 
 
-def build(fqbn, selected):
+def build(fqbn: str, selected: list[Voice]) -> None:
+    """Compile each voice and record its firmware checksum and memory use."""
     board = fqbn.split(":")[2]
     work = ROOT / "build/stock" / board
     output = ROOT / "build/firmware" / board
@@ -56,7 +58,7 @@ def build(fqbn, selected):
     size_tool = Path(props["runtime.tools.teensy-tools.path"]) / "teensy_size"
     for voice in selected:
         metadata = voice.image_info(board)
-        filename = metadata["file"]
+        filename = voice.image_name(board)
         print(
             f"Building {filename} ({voice.engine} v{voice.engine_version})", flush=True
         )
@@ -105,7 +107,8 @@ def build(fqbn, selected):
         )
 
 
-def main():
+def main() -> None:
+    """Build one voice or all voices for the requested board."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("board", choices=("teensy40", "teensy41"))
     voices = [*catalogue(), PASSTHROUGH]

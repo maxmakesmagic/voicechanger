@@ -1,0 +1,5 @@
+target-version = "py39"
+
+[lint]
+extend-select = ["D", "F", "I", "UP"]
+ignore = ["D203", "D213", "D400", "D401", "D415"]

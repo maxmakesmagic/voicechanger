@@ -27,10 +27,11 @@ for each voice and preserves the output level.
 ## Build firmware and the site
 
 Install [Arduino CLI and the Teensy core](../README.md#compile-locally).
+The commands below use [uv](../README.md#python-tools) to run the scripts.
 To compile only Foundry for Teensy 4.0, run the following command.
 
 ```sh
-python3 tools/build-voices.py teensy40 --voice foundry
+uv run --locked tools/build-voices.py teensy40 --voice foundry
 ```
 
 The resulting file is `build/firmware/teensy40/foundry-r1-teensy40.hex`.
@@ -42,10 +43,10 @@ To build the full catalogue, run the following commands after the desktop
 build. Neither board needs to be connected.
 
 ```sh
-python3 tools/build-voices.py teensy40
-python3 tools/build-voices.py teensy41
-python3 tools/build_catalogue.py build/audio_example_renderer
-python3 -m http.server 8019 --bind 127.0.0.1 --directory build/site
+uv run --locked tools/build-voices.py teensy40
+uv run --locked tools/build-voices.py teensy41
+uv run --locked tools/build_catalogue.py build/audio_example_renderer
+uv run --locked python -m http.server 8019 --bind 127.0.0.1 --directory build/site
 ```
 
 Open [Stock voices](http://127.0.0.1:8019/voices.html). The catalogue builder

@@ -5,10 +5,9 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
-
+from pathlib import Path
 
 SECTIONS = ("FLASH", "RAM1", "RAM2")
 
@@ -17,7 +16,8 @@ class SizeCheckError(Exception):
     """A size report or budget is missing or malformed."""
 
 
-def parse_args():
+def parse_args() -> argparse.Namespace:
+    """Read the board, sketch and file paths for a single build."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--budgets", required=True, type=Path)
     parser.add_argument("--board", required=True)
@@ -27,14 +27,18 @@ def parse_args():
     return parser.parse_args()
 
 
-def validate_fqbn(fqbn):
+def validate_fqbn(fqbn: str) -> str:
+    """Require a package, architecture and board ID in the board name."""
     parts = fqbn.split(":")
     if len(parts) < 3 or not all(parts[:3]):
         raise SizeCheckError("board must be a fully qualified board name")
     return fqbn
 
 
-def load_budgets(path, board, sketch, measured_sizes):
+def load_budgets(
+    path: Path, board: str, sketch: str, measured_sizes: dict[str, int]
+) -> dict[str, int]:
+    """Read the byte limit for each memory section of this build."""
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
     except OSError as error:
@@ -64,7 +68,8 @@ def load_budgets(path, board, sketch, measured_sizes):
     return budgets
 
 
-def measure(teensy_size, elf):
+def measure(teensy_size: Path, elf: Path) -> tuple[dict[str, int], dict[str, int]]:
+    """Return the bytes used and the capacity of each memory section."""
     if not teensy_size.is_file():
         raise SizeCheckError(f"Teensy size tool does not exist: {teensy_size}")
     if not elf.is_file():
@@ -118,13 +123,18 @@ def measure(teensy_size, elf):
 
     missing = [section for section in SECTIONS if section not in sections]
     if missing:
-        raise SizeCheckError(
-            "Teensy size report is missing: " + ", ".join(missing)
-        )
+        raise SizeCheckError("Teensy size report is missing: " + ", ".join(missing))
     return sections, capacities
 
 
-def markdown_report(board, sketch, sizes, capacities, budgets):
+def markdown_report(
+    board: str,
+    sketch: str,
+    sizes: dict[str, int],
+    capacities: dict[str, int],
+    budgets: dict[str, int],
+) -> str:
+    """Show how many bytes remain in each section's budget."""
     lines = [
         f"### Arduino size: `{sketch}` on `{board}`",
         "",
@@ -140,7 +150,8 @@ def markdown_report(board, sketch, sizes, capacities, budgets):
     return "\n".join(lines) + "\n"
 
 
-def publish(report):
+def publish(report: str) -> None:
+    """Print the report and append it to the GitHub job summary if available."""
     print(report, end="", flush=True)
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
@@ -152,33 +163,27 @@ def publish(report):
             raise SizeCheckError(f"cannot write GitHub job summary: {error}") from error
 
 
-def main():
+def main() -> int:
+    """Report memory use and fail if any section exceeds its budget."""
     args = parse_args()
     try:
         board = validate_fqbn(args.board)
         sizes, capacities = measure(args.teensy_size, args.elf)
         budgets = load_budgets(args.budgets, board, args.sketch, sizes)
         impossible_budgets = [
-            section
-            for section in SECTIONS
-            if budgets[section] > capacities[section]
+            section for section in SECTIONS if budgets[section] > capacities[section]
         ]
         if impossible_budgets:
             raise SizeCheckError(
-                "budget exceeds device capacity for: "
-                + ", ".join(impossible_budgets)
+                "budget exceeds device capacity for: " + ", ".join(impossible_budgets)
             )
-        publish(
-            markdown_report(board, args.sketch, sizes, capacities, budgets)
-        )
+        publish(markdown_report(board, args.sketch, sizes, capacities, budgets))
         failures = []
         for section in SECTIONS:
             excess = sizes[section] - budgets[section]
             if excess > 0:
                 unit = "byte" if excess == 1 else "bytes"
-                failures.append(
-                    f"{section} exceeds its budget by {excess:,} {unit}"
-                )
+                failures.append(f"{section} exceeds its budget by {excess:,} {unit}")
         if failures:
             raise SizeCheckError("; ".join(failures))
     except SizeCheckError as error:

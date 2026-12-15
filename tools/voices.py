@@ -1,5 +1,7 @@
 """Validate the stock voice manifests and generate C++ for the renderer or one board."""
 
+from __future__ import annotations
+
 import argparse
 import json
 import re
@@ -17,7 +19,8 @@ SPECTRAL = {
 }
 
 
-def unique_object(pairs):
+def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject duplicate keys before the JSON decoder can discard a value."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -26,25 +29,28 @@ def unique_object(pairs):
     return result
 
 
-def fields(obj, *expected):
+def fields(obj: object, *expected: str) -> None:
+    """Require all listed fields and reject unknown ones."""
     if not isinstance(obj, dict) or set(obj) != set(expected):
         raise ValueError(f"expected exactly these fields: {', '.join(expected)}")
 
 
-def number(value, low, high):
-    if type(value) not in (int, float) or not low <= value <= high:
-        raise ValueError(f"expected a number in [{low}, {high}], got {value!r}")
-    # Validate the actual precision used on the board.
-    return struct.unpack("f", struct.pack("f", value))[0]
+def number(value: object, low: float, high: float) -> float:
+    """Return an in-range number at the precision the Teensy uses."""
+    if (type(value) is int or type(value) is float) and low <= value <= high:
+        return struct.unpack("f", struct.pack("f", value))[0]
+    raise ValueError(f"expected a number in [{low}, {high}], got {value!r}")
 
 
-def pair(value):
+def pair(value: object) -> tuple[object, object]:
+    """Read a two-element array from the manifest."""
     if not isinstance(value, list) or len(value) != 2:
         raise ValueError("expected a pair of values")
-    return value
+    return value[0], value[1]
 
 
-def initializer(engine, params):
+def initializer(engine: str, params: dict[str, object]) -> str:
+    """Validate the engine settings and emit a C++ initializer."""
     if engine == "metallic":
         fields(params, "ringHz", "tapSamples", "feedback")
         hz = number(params["ringHz"], 1, 20000)
@@ -69,23 +75,31 @@ def initializer(engine, params):
 
 @dataclass(frozen=True)
 class Voice:
+    """A validated preset shared by the renderer and firmware build."""
+
     id: str
     name: str
     revision: int
     description: str
     engine: str
     engine_version: int
-    parameters: dict
+    parameters: dict[str, object]
     expression: str
 
-    def image_info(self, board):
+    def image_name(self, board: str) -> str:
+        """Return the firmware filename for this revision and board."""
+        return f"{self.stem}-{board}.hex"
+
+    def image_info(self, board: str) -> dict[str, object]:
+        """Identify the firmware file and the settings it must contain."""
         return {
             **self.preset(),
-            "file": f"{self.stem}-{board}.hex",
+            "file": self.image_name(board),
             "board": board,
         }
 
-    def preset(self):
+    def preset(self) -> dict[str, object]:
+        """Return the settings that must match between the preview and firmware."""
         return {
             "voice": self.id,
             "revision": self.revision,
@@ -95,11 +109,13 @@ class Voice:
         }
 
     @property
-    def stem(self):
+    def stem(self) -> str:
+        """Return the versioned filename stem for this voice."""
         return f"{self.id}-r{self.revision}"
 
     @classmethod
-    def read(cls, path):
+    def read(cls, path: Path) -> Voice:
+        """Load a voice from its manifest and validate the directory name."""
         if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
             raise ValueError("expected a regular voice.json file")
         if path.stat().st_size > 16384:
@@ -156,7 +172,8 @@ PASSTHROUGH = Voice(
 )
 
 
-def catalogue(directory=ROOT / "voices"):
+def catalogue(directory: Path = ROOT / "voices") -> list[Voice]:
+    """Load stock voices in directory order, without the passthrough image."""
     voices = []
     for path in sorted(directory.glob("*/voice.json")):
         try:
@@ -168,7 +185,8 @@ def catalogue(directory=ROOT / "voices"):
     return voices
 
 
-def host_header(voices):
+def host_header(voices: list[Voice]) -> str:
+    """Generate the renderer's preset list and voice selection code."""
     presets = json.dumps([v.preset() for v in voices], sort_keys=True)
     lines = [
         "#pragma once",
