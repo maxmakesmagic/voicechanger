@@ -13,6 +13,17 @@ const float32_t twiddleCoef_rfft_1024[1024] = {};
 
 namespace {
 
+[[noreturn]] void invalidInput(const char *message)
+{
+#ifdef __wasm__
+  // A trap reaches the browser as a WebAssembly.RuntimeError.
+  (void)message;
+  __builtin_trap();
+#else
+  throw std::invalid_argument(message);
+#endif
+}
+
 constexpr double kTwoPi = 6.283185307179586476925286766559;
 constexpr std::size_t kMaximumFftSize = 1024;
 constexpr std::size_t kFastMathTableSize = 512;
@@ -84,13 +95,13 @@ void arm_cfft_f32(const arm_cfft_instance_f32 *instance,
                   std::uint8_t bitReverse)
 {
   if (instance == nullptr || data == nullptr || !isPowerOfTwo(instance->fftLen)) {
-    throw std::invalid_argument("invalid CFFT input");
+    invalidInput("invalid CFFT input");
   }
   if (instance->fftLen > kMaximumFftSize) {
-    throw std::invalid_argument("test CFFT exceeds its fixed scratch buffer");
+    invalidInput("test CFFT exceeds its fixed scratch buffer");
   }
   if (bitReverse == 0) {
-    throw std::invalid_argument("the test CFFT only supports natural-order output");
+    invalidInput("the test CFFT only supports natural-order output");
   }
 
   const std::size_t size = instance->fftLen;
@@ -131,7 +142,7 @@ void arm_rfft_fast_f32(arm_rfft_fast_instance_f32 *instance,
   if (instance == nullptr || input == nullptr || output == nullptr ||
       input == output || !isPowerOfTwo(instance->fftLenRFFT) ||
       instance->fftLenRFFT > kMaximumFftSize) {
-    throw std::invalid_argument("invalid fast RFFT input");
+    invalidInput("invalid fast RFFT input");
   }
 
 #ifdef VOICECHANGER_COUNT_FFT
@@ -206,7 +217,7 @@ void arm_sin_cos_f32(float32_t theta,
                      float32_t *cosine)
 {
   if (sine == nullptr || cosine == nullptr) {
-    throw std::invalid_argument("invalid sin/cos output");
+    invalidInput("invalid sin/cos output");
   }
 
   // Match the table size and cubic Hermite interpolation used by the CMSIS

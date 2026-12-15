@@ -69,6 +69,17 @@ uv selects a compatible Python and installs the dependencies from
 - [`voicechanger.catalogue`](../voicechanger/catalogue.py) pairs the previews
   with both boards' firmware. It uses Jinja2 to render both
   [catalogue templates](../voicechanger/templates/).
+- [`voicechanger.wasm`](../voicechanger/wasm.py) compiles the same C++
+  processors and settings for the browser. The catalogue build uses uv
+  to install the pinned Zig compiler in `build/zig`. The native tests
+  and firmware builds run without Zig.
+
+After you build the [catalogue](voices.md#build-firmware-and-the-site),
+run `node tests/voices.mjs build/site` to compare browser audio with the
+desktop WAVs. CI runs this comparison before it publishes the site.
+[The player](player.js) sends one mono recording to a [worker](render.js)
+in the tab. The worker processes the selected voice first, then prepares
+the others so you can switch during playback.
 
 See [Stock voices](voices.md) for the build commands. Use uv to run
 the same versions of Ruff and ty as CI.

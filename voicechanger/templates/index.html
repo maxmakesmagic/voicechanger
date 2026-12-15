@@ -3,9 +3,11 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Listen to the voices and download firmware for Teensy 4.0 and 4.1.">
+    <meta name="description" content="Try voices with a sample or your microphone and download firmware for Teensy 4.0 and 4.1.">
     <title>Voicechanger</title>
     <link rel="stylesheet" href="audio.css">
+    <link rel="stylesheet" href="player.css">
+    <script type="module" src="player.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#passthrough">Skip to voices</a>
@@ -15,7 +17,24 @@
     </nav>
     <main>
       <h1>Voicechanger</h1>
-      <p>Choose your Teensy model to download a voice.</p>
+      <div id="player" data-wasm="{{ wasm }}" hidden>
+        <div class="controls">
+          <button id="play">Play</button>
+          <input type="range" id="seek" aria-label="Position in seconds" min="0" value="0" step="0.01">
+          <output id="time" for="seek" aria-live="off"></output>
+        </div>
+        <div class="voices" role="radiogroup" aria-label="Voice">
+          {% for voice in voices %}
+          <label><input type="radio" name="voice" value="{{ voice.id }}"{% if loop.first %} checked{% endif %}>{{ voice.name }}</label>
+          {% endfor %}
+        </div>
+        <div class="controls">
+          <button id="record" hidden>Record</button>
+          <button id="restore" hidden>Use sample</button>
+          <span id="take" role="status">Sample recording</span>
+        </div>
+        <p id="status" role="status" hidden>Record up to 20 seconds. Your audio stays in this tab.</p>
+      </div>
       {% for voice in voices %}
       <section id="{{ voice.id }}">
         <div><h2>{{ voice.name }}</h2><p>{{ voice.description }}</p></div>
@@ -26,7 +45,7 @@
           <a download href="firmware/{{ image.file }}" aria-label="{{ voice.name }} for {{ board }}">{{ board }}</a>
           {% endfor %}
         </div>
-        <audio controls preload="metadata" aria-label="{{ voice.name }}" src="{{ voice.preview }}"></audio>
+        <audio controls preload="none" aria-label="{{ voice.name }}" src="{{ voice.preview }}"></audio>
       </section>
       {% endfor %}
     </main>

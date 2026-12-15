@@ -14,6 +14,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from . import ROOT
 from .demos import DEMOS, Demo, demos
 from .presets import PASSTHROUGH, Voice, catalogue
+from .wasm import build_wasm
 
 BOARDS = {"teensy40": "Teensy 4.0", "teensy41": "Teensy 4.1"}
 TEMPLATES = Environment(
@@ -135,10 +136,16 @@ def write_catalogue(
             }
         )
 
+    # A cached player must never apply a different catalogue's voice order.
+    module = site / "voices.wasm"
+    build_wasm(voices, module)
+    digest = hashlib.sha256(module.read_bytes()).hexdigest()[:16]
+    module = module.rename(site / f"voices-{digest}.wasm")
+
     # Play the original first for comparison. Keep the published JSON in catalogue order.
     listening_order = sorted(entries, key=lambda entry: entry["id"] != PASSTHROUGH.id)
     html = TEMPLATES.get_template("index.html").render(
-        voices=listening_order, boards=BOARDS
+        voices=listening_order, boards=BOARDS, wasm=module.name
     )
     (site / "index.html").write_text(html, encoding="utf-8")
     catalogue_data = {
