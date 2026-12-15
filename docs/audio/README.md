@@ -34,21 +34,18 @@ ffmpeg -y -i /tmp/voicechanger-upstream.flac \
   docs/audio/source.wav
 ```
 
-Its SHA-256 is
-`e63743eb6440e3aa73f54b918e45924852722197626436376ec1e6182343d031`.
-
 ## Processed examples
 
 `tools/render-audio-examples.sh` regenerates every processed file using the
 production effect classes and their public `AudioStream::update()` methods. No
 post-effect gain adjustment or loudness normalization is applied:
 
-| File | Processing | Channels | SHA-256 |
-|---|---|---:|---|
-| `pitch-up-1.25.wav` | Pitch ratio 1.25 | 1 | `d727bd50b0e2a5677e0a26152dfbadb29e974ada9ab91bee18aad0116a58b516` |
-| `pitch-down-0.80.wav` | Pitch ratio 0.80 | 1 | `cb13643738d6aa6a6d78bab7b9c149d30a43e079dbbed4477b7ccb182c755081` |
-| `chorus.wav` | 18 ms delay, 8 ms depth, 0.8 Hz, 60% wet | 2 | `503f4346710ef1925ea4f46b1cde04e4c64842c78c5da50f164114c0d28c3640` |
-| `vocoder.wav` | 110 Hz carrier, 2 ms attack, 35 ms release, 25% noise mix, -60 dBFS gate | 1 | `cb54b9c26421e2e69c026cd5e96e8752144c352e4511be5e8aaca78811bc2886` |
+| File | Processing | Channels |
+|---|---|---:|
+| `pitch-up-1.25.wav` | Pitch ratio 1.25 | 1 |
+| `pitch-down-0.80.wav` | Pitch ratio 0.80 | 1 |
+| `chorus.wav` | 18 ms delay, 8 ms depth, 0.8 Hz, 60% wet | 2 |
+| `vocoder.wav` | 110 Hz carrier, 2 ms attack, 35 ms release, 25% noise mix, -60 dBFS gate | 1 |
 
 The vocoder's input gate prevents the source recording's low-level noise floor
 from holding the synthetic carrier open between spoken phrases.
