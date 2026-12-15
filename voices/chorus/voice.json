@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "chorus",
+  "name": "Stereo chorus",
+  "revision": 1,
+  "engine": "chorus",
+  "engineVersion": 1,
+  "description": "Two delayed copies of your voice drift apart and back together.",
+  "parameters": {
+    "delayMs": 18,
+    "depthMs": 8,
+    "rateHz": 0.8,
+    "wet": 0.6
+  }
+}

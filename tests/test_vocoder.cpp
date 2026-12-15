@@ -1,6 +1,6 @@
 #include "Vocoder.h"
 #include "SpectralVoices.h"
-#include "VoiceControl.h"
+#include "VoiceStream.h"
 
 #include <algorithm>
 #include <array>
@@ -15,35 +15,40 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace {
 
+using voicechanger::ClassicVocoder;
+using voicechanger::VoiceStream;
 using Samples = std::vector<int16_t>;
 
 constexpr double kTwoPi = 6.283185307179586476925286766559;
-constexpr std::array<unsigned int, AudioEffectVocoder::NUM_BANDS + 1>
+constexpr std::array<unsigned int, ClassicVocoder::NUM_BANDS + 1>
   kExpectedBandEdges = {
     2, 3, 4, 5, 6, 8, 10, 13, 16, 20, 25,
     31, 39, 49, 61, 76, 95, 118, 146, 181, 234,
   };
 
-static_assert(AudioEffectVocoder::FFT_SIZE == 1024,
+static_assert(ClassicVocoder::latencySamples == 896);
+static_assert(!std::is_base_of_v<AudioStream, ClassicVocoder>);
+static_assert(ClassicVocoder::FFT_SIZE == 1024,
               "the vocoder tests require the production FFT size");
-static_assert(AudioEffectVocoder::NUM_BINS ==
-                AudioEffectVocoder::FFT_SIZE / 2 + 1,
+static_assert(ClassicVocoder::NUM_BINS ==
+                ClassicVocoder::FFT_SIZE / 2 + 1,
               "a real FFT must expose DC through Nyquist");
-static_assert(AudioEffectVocoder::FFT_SIZE ==
-                4 * AudioEffectVocoder::HOP_SIZE,
+static_assert(ClassicVocoder::FFT_SIZE ==
+                4 * ClassicVocoder::HOP_SIZE,
               "the WOLA schedule requires four overlapping frames");
-static_assert(AudioEffectVocoder::HOP_SIZE % AUDIO_BLOCK_SAMPLES == 0,
+static_assert(ClassicVocoder::HOP_SIZE % AUDIO_BLOCK_SAMPLES == 0,
               "vocoder frames must be scheduled on audio-block boundaries");
-static_assert((AudioEffectVocoder::OUT_FIFO_SIZE &
-               (AudioEffectVocoder::OUT_FIFO_SIZE - 1U)) == 0,
+static_assert((ClassicVocoder::OUT_FIFO_SIZE &
+               (ClassicVocoder::OUT_FIFO_SIZE - 1U)) == 0,
               "the output FIFO wrap mask requires a power-of-two size");
-static_assert(AudioEffectVocoder::OUT_FIFO_SIZE >=
-                2 * AudioEffectVocoder::HOP_SIZE,
+static_assert(ClassicVocoder::OUT_FIFO_SIZE >=
+                2 * ClassicVocoder::HOP_SIZE,
               "the output FIFO needs room for at least two hops");
 
 class TestFailure : public std::runtime_error {
@@ -83,7 +88,7 @@ Samples makeTone(double fftBin, double amplitude, std::size_t sampleCount)
   for (std::size_t i = 0; i < sampleCount; ++i) {
     samples[i] = toAudioSample(
       amplitude * std::sin(kTwoPi * fftBin * static_cast<double>(i) /
-                           AudioEffectVocoder::FFT_SIZE));
+                           ClassicVocoder::FFT_SIZE));
   }
   return samples;
 }
@@ -111,7 +116,7 @@ Samples negate(const Samples &input)
   return output;
 }
 
-Samples streamEffect(AudioEffectVocoder &effect,
+Samples streamEffect(ClassicVocoder &processor,
                      const Samples &input,
                      bool forceAllocationFailure = false)
 {
@@ -120,6 +125,7 @@ Samples streamEffect(AudioEffectVocoder &effect,
 
   AudioStream::resetTestState();
   AudioStream::setTestAllocationFailure(forceAllocationFailure);
+  VoiceStream effect{processor};
   Samples output;
   output.reserve(input.size());
 
@@ -210,13 +216,13 @@ double spectralPowerInBaseBinRange(const Samples &samples,
                                    unsigned int lastBaseBin,
                                    unsigned int paddingBaseBins = 0)
 {
-  require(count % AudioEffectVocoder::FFT_SIZE == 0,
+  require(count % ClassicVocoder::FFT_SIZE == 0,
           "spectral interval must contain whole vocoder FFTs");
   require(firstBaseBin < lastBaseBin,
           "spectral range must contain at least one bin");
 
   const std::size_t resolution =
-    count / static_cast<std::size_t>(AudioEffectVocoder::FFT_SIZE);
+    count / static_cast<std::size_t>(ClassicVocoder::FFT_SIZE);
   const unsigned int paddedFirst =
     firstBaseBin > paddingBaseBins ? firstBaseBin - paddingBaseBins : 0U;
   const unsigned int paddedLast = lastBaseBin + paddingBaseBins;
@@ -241,10 +247,10 @@ double harmonicPower(const Samples &samples,
                      unsigned int lastBaseBin,
                      unsigned int excludedFundamentalBaseBin = 0)
 {
-  require(count % AudioEffectVocoder::FFT_SIZE == 0,
+  require(count % ClassicVocoder::FFT_SIZE == 0,
           "harmonic interval must contain whole vocoder FFTs");
   const std::size_t resolution =
-    count / static_cast<std::size_t>(AudioEffectVocoder::FFT_SIZE);
+    count / static_cast<std::size_t>(ClassicVocoder::FFT_SIZE);
   constexpr std::size_t radius = 2;
   double power = 0.0;
 
@@ -268,39 +274,40 @@ double harmonicPower(const Samples &samples,
 void testTopologyAndDefaults()
 {
   for (std::size_t i = 0; i < kExpectedBandEdges.size(); ++i) {
-    require(AudioEffectVocoder::BAND_EDGE_BINS[i] == kExpectedBandEdges[i],
+    require(ClassicVocoder::BAND_EDGE_BINS[i] == kExpectedBandEdges[i],
             "vocoder band edge does not match the tested analysis bank");
     if (i != 0) {
-      require(AudioEffectVocoder::BAND_EDGE_BINS[i - 1] <
-                  AudioEffectVocoder::BAND_EDGE_BINS[i],
+      require(ClassicVocoder::BAND_EDGE_BINS[i - 1] <
+                  ClassicVocoder::BAND_EDGE_BINS[i],
               "vocoder band edges are not strictly increasing");
     }
   }
-  require(AudioEffectVocoder::BAND_EDGE_BINS[0] > 1,
+  require(ClassicVocoder::BAND_EDGE_BINS[0] > 1,
           "the first speech band must exclude DC and bin one");
-  require(AudioEffectVocoder::BAND_EDGE_BINS[AudioEffectVocoder::NUM_BANDS] <
-            AudioEffectVocoder::NUM_BINS - 1,
+  require(ClassicVocoder::BAND_EDGE_BINS[ClassicVocoder::NUM_BANDS] <
+            ClassicVocoder::NUM_BINS - 1,
           "the speech bank must exclude Nyquist");
 
-  require(AudioEffectVocoder::DEFAULT_CARRIER_HZ == 110.0f,
+  require(ClassicVocoder::DEFAULT_CARRIER_HZ == 110.0f,
           "the default carrier pitch changed unexpectedly");
-  require(AudioEffectVocoder::DEFAULT_ATTACK_MS == 8.0f,
+  require(ClassicVocoder::DEFAULT_ATTACK_MS == 8.0f,
           "the default envelope attack changed unexpectedly");
-  require(AudioEffectVocoder::DEFAULT_RELEASE_MS == 80.0f,
+  require(ClassicVocoder::DEFAULT_RELEASE_MS == 80.0f,
           "the default envelope release changed unexpectedly");
-  require(AudioEffectVocoder::DEFAULT_NOISE_MIX == 0.15f,
+  require(ClassicVocoder::DEFAULT_NOISE_MIX == 0.15f,
           "the default carrier noise mix changed unexpectedly");
-  require(AudioEffectVocoder::MIN_GATE_DBFS == -96.0f &&
-            AudioEffectVocoder::MAX_GATE_DBFS == 0.0f,
+  require(ClassicVocoder::MIN_GATE_DBFS == -96.0f &&
+            ClassicVocoder::MAX_GATE_DBFS == 0.0f,
           "the documented modulator gate range changed unexpectedly");
-  require(AudioEffectVocoder::DEFAULT_GATE_THRESHOLD_DBFS == -45.0f,
+  require(ClassicVocoder::DEFAULT_GATE_THRESHOLD_DBFS == -45.0f,
           "the default modulator gate threshold changed unexpectedly");
 }
 
 void testNoInputDoesNothing()
 {
   AudioStream::resetTestState();
-  AudioEffectVocoder effect;
+  ClassicVocoder processor;
+  VoiceStream effect{processor};
   effect.update();
   require(AudioStream::transmissionCount() == 0,
           "an empty update transmitted a block");
@@ -314,8 +321,8 @@ void testNoInputDoesNothing()
 
 void testSilenceIsExactlySilent()
 {
-  AudioEffectVocoder effect;
-  const Samples silence(12U * AudioEffectVocoder::FFT_SIZE, 0);
+  ClassicVocoder effect;
+  const Samples silence(12U * ClassicVocoder::FFT_SIZE, 0);
   const Samples output = streamEffect(effect, silence);
   require(std::all_of(output.begin(), output.end(),
                       [](int16_t sample) { return sample == 0; }),
@@ -324,11 +331,11 @@ void testSilenceIsExactlySilent()
 
 void testPipelinePrimesSafelyAndProducesAudio()
 {
-  AudioEffectVocoder effect;
+  ClassicVocoder effect;
   require(effect.configure(173.0f, 0.0f, 0.0f, 1.0f, -96.0f),
           "valid zero-time envelope configuration was rejected");
   const Samples output = streamEffect(
-    effect, makeTone(54.0, 6000.0, 12U * AudioEffectVocoder::FFT_SIZE));
+    effect, makeTone(54.0, 6000.0, 12U * ClassicVocoder::FFT_SIZE));
   require(std::all_of(output.begin(),
                       output.begin() + AUDIO_BLOCK_SAMPLES,
                       [](int16_t sample) { return sample == 0; }),
@@ -372,14 +379,14 @@ void testConfigurationValidationIsAtomic()
     {{carrier, attack, std::numeric_limits<float>::max(), noise, gate}},
   }};
 
-  AudioEffectVocoder endpoints;
+  ClassicVocoder endpoints;
   require(endpoints.configure(40.0f, 0.0f, 0.0f, 0.0f, -96.0f),
           "minimum valid vocoder controls were rejected");
   require(endpoints.configure(1000.0f, 1000.0f, 5000.0f, 1.0f, 0.0f),
           "maximum valid vocoder controls were rejected");
 
-  AudioEffectVocoder candidate;
-  AudioEffectVocoder reference;
+  ClassicVocoder candidate;
+  ClassicVocoder reference;
   require(candidate.configure(carrier, attack, release, noise, gate) &&
             reference.configure(carrier, attack, release, noise, gate),
           "valid baseline vocoder controls were rejected");
@@ -390,7 +397,7 @@ void testConfigurationValidationIsAtomic()
   }
 
   const Samples input = makeDeterministicInput(
-    16U * AudioEffectVocoder::FFT_SIZE);
+    16U * ClassicVocoder::FFT_SIZE);
   const Samples candidateOutput = streamEffect(candidate, input);
   const Samples referenceOutput = streamEffect(reference, input);
   require(candidateOutput == referenceOutput,
@@ -403,18 +410,18 @@ void testResetRestoresAllStreamingState()
   constexpr float attack = 4.0f;
   constexpr float release = 123.0f;
   constexpr float noise = 0.63f;
-  AudioEffectVocoder resetEffect;
-  AudioEffectVocoder freshEffect;
+  ClassicVocoder resetEffect;
+  ClassicVocoder freshEffect;
   require(resetEffect.configure(carrier, attack, release, noise, -96.0f) &&
             freshEffect.configure(carrier, attack, release, noise, -96.0f),
           "valid reset-test controls were rejected");
 
   streamEffect(resetEffect,
-               makeDeterministicInput(12U * AudioEffectVocoder::FFT_SIZE));
+               makeDeterministicInput(12U * ClassicVocoder::FFT_SIZE));
   resetEffect.reset();
 
   const Samples probe = makeTone(
-    54.0, 5000.0, 16U * AudioEffectVocoder::FFT_SIZE);
+    54.0, 5000.0, 16U * ClassicVocoder::FFT_SIZE);
   const Samples afterReset = streamEffect(resetEffect, probe);
   const Samples fresh = streamEffect(freshEffect, probe);
   require(afterReset == fresh,
@@ -423,13 +430,13 @@ void testResetRestoresAllStreamingState()
 
 void testMonoEffectDoesNotDependOnAudioMemoryAllocation()
 {
-  AudioEffectVocoder normal;
-  AudioEffectVocoder starved;
+  ClassicVocoder normal;
+  ClassicVocoder starved;
   require(normal.configure(191.0f, 3.0f, 70.0f, 0.45f, -96.0f) &&
             starved.configure(191.0f, 3.0f, 70.0f, 0.45f, -96.0f),
           "valid allocation-independence controls were rejected");
   const Samples input = makeDeterministicInput(
-    12U * AudioEffectVocoder::FFT_SIZE);
+    12U * ClassicVocoder::FFT_SIZE);
   const Samples normalOutput = streamEffect(normal, input);
   const Samples starvedOutput = streamEffect(starved, input, true);
   require(starvedOutput == normalOutput,
@@ -439,14 +446,14 @@ void testMonoEffectDoesNotDependOnAudioMemoryAllocation()
 void testDetectorIsPolarityInvariantAndLinear()
 {
   constexpr std::size_t sampleCount =
-    16U * AudioEffectVocoder::FFT_SIZE;
+    16U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureCount =
-    4U * AudioEffectVocoder::FFT_SIZE;
+    4U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureStart = sampleCount - measureCount;
   const Samples positive = makeTone(54.0, 2400.0, sampleCount);
 
-  AudioEffectVocoder positiveEffect;
-  AudioEffectVocoder negativeEffect;
+  ClassicVocoder positiveEffect;
+  ClassicVocoder negativeEffect;
   require(positiveEffect.configure(
             173.0f, 0.0f, 0.0f, 1.0f, -96.0f) &&
             negativeEffect.configure(
@@ -457,8 +464,8 @@ void testDetectorIsPolarityInvariantAndLinear()
   require(positiveOutput == negativeOutput,
           "RMS envelope detection changed when input polarity was inverted");
 
-  AudioEffectVocoder quietEffect;
-  AudioEffectVocoder loudEffect;
+  ClassicVocoder quietEffect;
+  ClassicVocoder loudEffect;
   require(quietEffect.configure(173.0f, 0.0f, 0.0f, 1.0f, -96.0f) &&
             loudEffect.configure(173.0f, 0.0f, 0.0f, 1.0f, -96.0f),
           "valid linearity-test controls were rejected");
@@ -478,19 +485,19 @@ void testDetectorIsPolarityInvariantAndLinear()
 void testEveryAnalysisBandCanDriveTheCarrier()
 {
   constexpr std::size_t sampleCount =
-    8U * AudioEffectVocoder::FFT_SIZE;
+    8U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureCount =
-    2U * AudioEffectVocoder::FFT_SIZE;
+    2U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureStart = sampleCount - measureCount;
   double minimumRms = std::numeric_limits<double>::infinity();
   double maximumRms = 0.0;
 
-  for (std::size_t band = 0; band < AudioEffectVocoder::NUM_BANDS; ++band) {
+  for (std::size_t band = 0; band < ClassicVocoder::NUM_BANDS; ++band) {
     const unsigned int first = kExpectedBandEdges[band];
     const unsigned int last = kExpectedBandEdges[band + 1];
     const double centre =
       0.5 * static_cast<double>(first + last - 1U);
-    AudioEffectVocoder effect;
+    ClassicVocoder effect;
     require(effect.configure(173.0f, 0.0f, 0.0f, 1.0f, -96.0f),
             "valid band-coverage controls were rejected");
     const Samples output = streamEffect(
@@ -511,9 +518,9 @@ void testSpectralEnvelopeRoutesToTheSelectedBand()
 {
   constexpr std::array<std::size_t, 3> selectedBands = {7, 13, 18};
   constexpr std::size_t sampleCount =
-    16U * AudioEffectVocoder::FFT_SIZE;
+    16U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureCount =
-    8U * AudioEffectVocoder::FFT_SIZE;
+    8U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureStart = sampleCount - measureCount;
 
   for (const std::size_t band : selectedBands) {
@@ -521,7 +528,7 @@ void testSpectralEnvelopeRoutesToTheSelectedBand()
     const unsigned int last = kExpectedBandEdges[band + 1];
     const double centre =
       0.5 * static_cast<double>(first + last - 1U);
-    AudioEffectVocoder effect;
+    ClassicVocoder effect;
     require(effect.configure(173.0f, 0.0f, 0.0f, 1.0f, -96.0f),
             "valid spectral-routing controls were rejected");
     const Samples output = streamEffect(
@@ -543,9 +550,9 @@ void testSpectralEnvelopeRoutesToTheSelectedBand()
 void testDcNyquistAndOutOfRangeToneAreRejected()
 {
   constexpr std::size_t sampleCount =
-    16U * AudioEffectVocoder::FFT_SIZE;
+    16U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureCount =
-    4U * AudioEffectVocoder::FFT_SIZE;
+    4U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureStart = sampleCount - measureCount;
   std::array<Samples, 3> excluded = {
     Samples(sampleCount, 6000),
@@ -557,7 +564,7 @@ void testDcNyquistAndOutOfRangeToneAreRejected()
   }
 
   for (std::size_t signal = 0; signal < excluded.size(); ++signal) {
-    AudioEffectVocoder effect;
+    ClassicVocoder effect;
     require(effect.configure(173.0f, 0.0f, 0.0f, 1.0f, -96.0f),
             "valid rejection-test controls were rejected");
     const Samples output = streamEffect(effect, excluded[signal]);
@@ -572,18 +579,18 @@ void testDcNyquistAndOutOfRangeToneAreRejected()
 void testModulatorNoiseGateSuppressesOnlySubthresholdInput()
 {
   constexpr std::size_t sampleCount =
-    16U * AudioEffectVocoder::FFT_SIZE;
+    16U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureCount =
-    4U * AudioEffectVocoder::FFT_SIZE;
+    4U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureStart = sampleCount - measureCount;
   // A 100-count peak sine is approximately -53 dBFS RMS: comfortably below
   // the default -45 dBFS gate, but comfortably above a -70 dBFS threshold.
   const Samples lowTone = makeTone(54.0, 100.0, sampleCount);
   const Samples speechLevelTone = makeTone(54.0, 6000.0, sampleCount);
 
-  AudioEffectVocoder closedGate;
-  AudioEffectVocoder openGate;
-  AudioEffectVocoder speechGate;
+  ClassicVocoder closedGate;
+  ClassicVocoder openGate;
+  ClassicVocoder speechGate;
   require(closedGate.configure(173.0f, 0.0f, 0.0f, 1.0f, -45.0f) &&
             openGate.configure(173.0f, 0.0f, 0.0f, 1.0f, -70.0f) &&
             speechGate.configure(173.0f, 0.0f, 0.0f, 1.0f, -45.0f),
@@ -614,17 +621,17 @@ void testCarrierPitchAndNoiseMixShapeTheSpectrum()
   constexpr unsigned int first = kExpectedBandEdges[band];
   constexpr unsigned int last = kExpectedBandEdges[band + 1];
   constexpr std::size_t sampleCount =
-    20U * AudioEffectVocoder::FFT_SIZE;
+    20U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureCount =
-    8U * AudioEffectVocoder::FFT_SIZE;
+    8U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t measureStart = sampleCount - measureCount;
   const double centre = 0.5 * static_cast<double>(first + last - 1U);
   const Samples input = makeTone(centre, 6000.0, sampleCount);
   const float binHz = AUDIO_SAMPLE_RATE_EXACT /
-                      static_cast<float>(AudioEffectVocoder::FFT_SIZE);
+                      static_cast<float>(ClassicVocoder::FFT_SIZE);
 
   const auto render = [&input](float frequency, float noiseMix) {
-    AudioEffectVocoder effect;
+    ClassicVocoder effect;
     require(effect.configure(frequency, 0.0f, 0.0f, noiseMix, -96.0f),
             "valid carrier-spectrum controls were rejected");
     return streamEffect(effect, input);
@@ -670,14 +677,14 @@ void testCarrierPitchAndNoiseMixShapeTheSpectrum()
 void testAttackAndReleaseControlsChangeEnvelopeTiming()
 {
   constexpr std::size_t toneSamples =
-    48U * AudioEffectVocoder::FFT_SIZE;
+    48U * ClassicVocoder::FFT_SIZE;
   constexpr std::size_t tailSamples =
-    80U * AudioEffectVocoder::FFT_SIZE;
+    80U * ClassicVocoder::FFT_SIZE;
   Samples input = makeTone(54.0, 6000.0, toneSamples);
   input.resize(toneSamples + tailSamples, 0);
 
-  AudioEffectVocoder instantEffect;
-  AudioEffectVocoder slowEffect;
+  ClassicVocoder instantEffect;
+  ClassicVocoder slowEffect;
   require(instantEffect.configure(
             173.0f, 0.0f, 0.0f, 1.0f, -96.0f) &&
             slowEffect.configure(
@@ -686,11 +693,11 @@ void testAttackAndReleaseControlsChangeEnvelopeTiming()
   const Samples instant = streamEffect(instantEffect, input);
   const Samples slow = streamEffect(slowEffect, input);
 
-  constexpr std::size_t earlyStart = 4U * AudioEffectVocoder::HOP_SIZE;
-  constexpr std::size_t earlyCount = 8U * AudioEffectVocoder::HOP_SIZE;
-  constexpr std::size_t steadyCount = 8U * AudioEffectVocoder::HOP_SIZE;
+  constexpr std::size_t earlyStart = 4U * ClassicVocoder::HOP_SIZE;
+  constexpr std::size_t earlyCount = 8U * ClassicVocoder::HOP_SIZE;
+  constexpr std::size_t steadyCount = 8U * ClassicVocoder::HOP_SIZE;
   constexpr std::size_t steadyStart = toneSamples -
-                                      12U * AudioEffectVocoder::HOP_SIZE;
+                                      12U * ClassicVocoder::HOP_SIZE;
   const double instantEarly = rms(instant, earlyStart, earlyCount);
   const double slowEarly = rms(slow, earlyStart, earlyCount);
   const double instantSteady = rms(instant, steadyStart, steadyCount);
@@ -735,6 +742,62 @@ Samples renderBlocks(Processor &processor, Samples samples)
   return samples;
 }
 
+void testVocoderStreamMatchesProcessor()
+{
+  // Cross the default gate threshold and end halfway through a hop.
+  auto input = makeTone(54, 100, 4096);
+  const auto speech = makeDeterministicInput(4096);
+  input.insert(input.end(), speech.begin(), speech.end());
+  input.resize(input.size() + AUDIO_BLOCK_SAMPLES, 0);
+
+  ClassicVocoder effect;
+  require(effect.configure(173.0f, 4.0f, 97.0f, 0.37f, -72.0f),
+          "valid vocoder controls were rejected");
+  const auto expected = streamEffect(effect, input);
+  ClassicVocoder processor{173.0f, 4.0f, 97.0f, 0.37f, -72.0f};
+  require(renderBlocks(processor, input) == expected,
+          "vocoder stream changed the processor output");
+  processor.reset();
+  require(renderBlocks(processor, input) == expected,
+          "reset lost vocoder settings or kept audio");
+
+  ClassicVocoder defaults;
+  ClassicVocoder invalid{0.0f, 4.0f, 97.0f, 0.37f, -72.0f};
+  require(renderBlocks(invalid, input) == streamEffect(defaults, input),
+          "invalid carrier frequency changed part of the default configuration");
+}
+
+// Keep these DSP fixtures independent of the generated renderer presets.
+using namespace voicechanger::spectral;
+
+struct Choir : Processor<Chord, SmoothBass, AlignedMix> {
+  Choir(float attack = 2.0f, float release = 48.0f, float gate = -51.0f)
+    : Processor{attack, release, gate, {146.83f, 220.0f, 293.66f, 349.23f},
+                {0.96f, 0.47f, 0.11f}} {}
+};
+
+struct Wraith : Processor<Noise, DirectBands, HighPassMix> {
+  Wraith() : Processor{2.0f, 22.0f, -51.0f, {}, {1.75f, 0.16f}} {}
+};
+
+struct Swarm : Processor<Cluster, ShiftBands, PulseMix> {
+  Swarm() : Processor{2.0f, 22.0f, -51.0f, {196.0f, 257.0f, 347.0f},
+                      {0.93f, 0.33f, 0.08f, 0.71f, 37.0f}} {}
+};
+
+struct Haunting : Processor<Noise, ReplyBands, DuckMix> {
+  Haunting() : Processor{2.0f, 22.0f, -51.0f, {}, {1.34f, 0.87f, 42.0f}} {}
+};
+
+struct Oracle : Processor<Chord, HoldBands, DuckMix> {
+  Oracle() : Processor{2.0f, 22.0f, -51.0f, {146.83f, 220.0f, 293.66f, 349.23f},
+                       {1.52f, 0.84f, 17.0f}} {}
+};
+
+static_assert(Choir::latencySamples == 896 && Wraith::latencySamples == 896 &&
+              Swarm::latencySamples == 896);
+static_assert(Haunting::latencySamples == 0 && Oracle::latencySamples == 0);
+
 template <typename Voice>
 void testSpectralStreaming()
 {
@@ -756,7 +819,6 @@ void testSpectralStreaming()
 
 void testSpectralConfiguration()
 {
-  using voicechanger::Choir;
   const auto input = makeTone(5, 14000, 8192);
   Choir stockEnvelope(Choir::DEFAULT_ATTACK_MS, Choir::DEFAULT_RELEASE_MS,
                       Choir::DEFAULT_GATE_THRESHOLD_DBFS);
@@ -770,9 +832,33 @@ void testSpectralConfiguration()
   }
 }
 
+void testSpectralComposition()
+{
+  const auto makeVoice = [](float rootHz, float wet) {
+    return Processor<Chord, ShiftBands, HighPassMix>{
+      2.0f, 22.0f, -51.0f, {rootHz, 247.0f, 330.0f, 392.0f}, {wet, 0.0f}};
+  };
+  auto voice = makeVoice(165.0f, 0.8f);
+  const auto input = makeTone(35, 6000, 8192);
+  const auto output = renderBlocks(voice, input);
+  // Bin 35 drives [31, 39). Its two-band shift lands in [49, 61).
+  const auto source = spectralPowerInBaseBinRange(output, 4096, 4096, 31, 39);
+  const auto shifted = spectralPowerInBaseBinRange(output, 4096, 4096, 49, 61);
+  require(shifted > 4 * source, "shifted bands did not move the chord energy");
+
+  auto retuned = makeVoice(185.0f, 0.8f);
+  require(renderBlocks(retuned, input) != output, "ignored the chord root");
+  auto quieter = makeVoice(165.0f, 0.4f);
+  const auto quiet = renderBlocks(quieter, input);
+  require(rms(output, 4096, 4096) > 1.5 * rms(quiet, 4096, 4096),
+          "ignored the high-pass mix gain");
+  voice.reset();
+  require(renderBlocks(voice, input) == output, "reset lost custom pitch or gain");
+}
+
 void testChoirTransforms()
 {
-  voicechanger::Choir voice;
+  Choir voice;
   cmsis_test::forwardTransforms = cmsis_test::inverseTransforms = 0;
   std::array<int16_t, AUDIO_BLOCK_SAMPLES> block{};
   for (unsigned int hop = 0; hop < 8; ++hop) {
@@ -800,7 +886,6 @@ Samples renderBurst(double bin, double amplitude)
 
 void testHauntingReply()
 {
-  using voicechanger::Haunting;
   const auto reply = renderBurst<Haunting>(5, 14000);
   require(rms(reply, 0, 8192) > 1000, "Haunting delayed live speech");
   require(rms(reply, 8192, 16384) == 0, "Haunting spoke before the pause");
@@ -815,7 +900,6 @@ void testHauntingReply()
 
 void testOracleHold()
 {
-  using voicechanger::Oracle;
   const auto vowel = renderBurst<Oracle>(5, 14000);
   const auto hiss = renderBurst<Oracle>(94, 14000);
   const auto held = rms(vowel, 32768, 8192);
@@ -855,6 +939,7 @@ int main()
   const std::vector<std::pair<std::string, std::function<void()>>> tests = {
     {"topology and defaults", testTopologyAndDefaults},
     {"no input", testNoInputDoesNothing},
+    {"vocoder stream matches processor", testVocoderStreamMatchesProcessor},
     {"silence gating", testSilenceIsExactlySilent},
     {"safe pipeline priming", testPipelinePrimesSafelyAndProducesAudio},
     {"atomic configuration validation", testConfigurationValidationIsAtomic},
@@ -873,16 +958,17 @@ int main()
     {"attack and release timing",
      testAttackAndReleaseControlsChangeEnvelopeTiming},
     {"spectral configuration fallback", testSpectralConfiguration},
+    {"custom spectral combination", testSpectralComposition},
     {"Choir transform schedule", testChoirTransforms},
-    {"Choir streaming", testSpectralStreaming<voicechanger::Choir>},
-    {"Wraith streaming", testSpectralStreaming<voicechanger::Wraith>},
-    {"Swarm streaming", testSpectralStreaming<voicechanger::Swarm>},
-    {"Haunting streaming", testSpectralStreaming<voicechanger::Haunting>},
-    {"Oracle streaming", testSpectralStreaming<voicechanger::Oracle>},
+    {"Choir streaming", testSpectralStreaming<Choir>},
+    {"Wraith streaming", testSpectralStreaming<Wraith>},
+    {"Swarm streaming", testSpectralStreaming<Swarm>},
+    {"Haunting streaming", testSpectralStreaming<Haunting>},
+    {"Oracle streaming", testSpectralStreaming<Oracle>},
     {"Haunting reply", testHauntingReply},
     {"Oracle hold", testOracleHold},
-    {"Haunting cancellation", testInterruptVoice<voicechanger::Haunting>},
-    {"Oracle cancellation", testInterruptVoice<voicechanger::Oracle>},
+    {"Haunting cancellation", testInterruptVoice<Haunting>},
+    {"Oracle cancellation", testInterruptVoice<Oracle>},
   };
 
   std::size_t failures = 0;

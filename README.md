@@ -9,8 +9,9 @@ download the firmware for your board and follow the
 
 ## Try Foundry on your computer
 
-With a C++17 compiler, CMake and Python 3.9 or later, run these commands
-from the repository root. Play `build/foundry.wav` to hear the result.
+With a C++17 compiler, CMake and [uv](docs/development.md#python-tools),
+run these commands from the repository root. Play `build/foundry.wav` to
+hear the result.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -21,6 +22,5 @@ build/audio_example_renderer voice foundry docs/audio/source.wav build/foundry.w
 ## Guides
 
 - [Add a voice or build the firmware](docs/voices.md)
-- [Configure the pitch shifter, stereo chorus or vocoder](docs/effects.md)
 - [Run tests and benchmarks](docs/development.md)
 - [Compare the original recording and effects](https://maxmakesmagic.github.io/voicechanger/)

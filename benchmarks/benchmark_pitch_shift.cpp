@@ -1,4 +1,6 @@
 #include "PitchShiftFFT.h"
+#include "VoiceStream.h"
+#include "VoicePipeline.h"
 
 #include <algorithm>
 #include <atomic>
@@ -28,7 +30,10 @@ constexpr std::size_t kDefaultWarmups = 2;
 constexpr std::size_t kMaximumBlocks = 1U << 20;
 constexpr std::size_t kMaximumTrials = 10000;
 
+enum class Path { Voice, Layer };
+
 struct Options {
+  Path path = Path::Voice;
   std::size_t blocks = kDefaultBlocks;
   std::size_t repetitions = kDefaultRepetitions;
   std::size_t warmups = kDefaultWarmups;
@@ -79,13 +84,22 @@ Options parseOptions(int argc, char **argv)
     if (argument == "--help") {
       std::cout
         << "usage: pitch_shift_benchmark [--blocks N] [--repetitions N] "
-           "[--warmups N] [--ratio R ...]\n";
+           "[--warmups N] [--ratio R ...] [--path voice|layer]\n";
       std::exit(0);
     }
     if (i + 1 >= argc) {
       throw std::invalid_argument("missing value after " + argument);
     }
-    if (argument == "--blocks") {
+    if (argument == "--path") {
+      const std::string path = argv[++i];
+      if (path == "voice") {
+        options.path = Path::Voice;
+      } else if (path == "layer") {
+        options.path = Path::Layer;
+      } else {
+        throw std::invalid_argument("--path must be voice or layer");
+      }
+    } else if (argument == "--blocks") {
       options.blocks = parseSize(argv[++i], "--blocks", kMaximumBlocks);
     } else if (argument == "--repetitions") {
       options.repetitions =
@@ -105,7 +119,7 @@ Options parseOptions(int argc, char **argv)
   }
 
   constexpr std::size_t kBlocksPerFrame =
-    AudioEffectPitchShiftFFT::HOP_SIZE / AUDIO_BLOCK_SAMPLES;
+    voicechanger::PitchShiftProcessor::HOP_SIZE / AUDIO_BLOCK_SAMPLES;
   if (options.blocks % kBlocksPerFrame != 0) {
     throw std::invalid_argument(
       "--blocks must contain a whole number of processing frames");
@@ -144,13 +158,11 @@ std::uint64_t checksum(const std::vector<audio_block_t> &blocks)
   return hash;
 }
 
-Trial runTrial(float ratio,
-               const std::vector<audio_block_t> &primeInput,
-               const std::vector<audio_block_t> &measuredInput)
+Trial measure(AudioStream &effect,
+              const std::vector<audio_block_t> &primeInput,
+              const std::vector<audio_block_t> &measuredInput)
 {
   AudioStream::resetTestState();
-  AudioEffectPitchShiftFFT effect;
-  effect.setPitchRatio(ratio);
 
   std::vector<audio_block_t> primeBlocks = primeInput;
   for (audio_block_t &block : primeBlocks) {
@@ -184,6 +196,21 @@ Trial runTrial(float ratio,
   return {elapsed, outputChecksum};
 }
 
+Trial runTrial(Path path, float ratio,
+               const std::vector<audio_block_t> &primeInput,
+               const std::vector<audio_block_t> &measuredInput)
+{
+  using namespace voicechanger;
+  if (path == Path::Voice) {
+    PitchShiftProcessor engine{ratio};
+    VoiceStream effect{engine};
+    return measure(effect, primeInput, measuredInput);
+  }
+  VoicePipeline engine{Layer{1.0f, EngineStage{PitchShiftProcessor{ratio}}}};
+  VoiceStream effect{engine};
+  return measure(effect, primeInput, measuredInput);
+}
+
 double median(std::vector<double> values)
 {
   std::sort(values.begin(), values.end());
@@ -211,17 +238,17 @@ void reportRatio(float ratio,
   };
 
   for (std::size_t i = 0; i < options.warmups; ++i) {
-    validateChecksum(runTrial(ratio, primeInput, measuredInput).checksum);
+    validateChecksum(runTrial(options.path, ratio, primeInput, measuredInput).checksum);
   }
 
   std::vector<double> perFrameMicroseconds;
   perFrameMicroseconds.reserve(options.repetitions);
   const double frameCount =
     static_cast<double>(options.blocks * AUDIO_BLOCK_SAMPLES) /
-    AudioEffectPitchShiftFFT::HOP_SIZE;
+    voicechanger::PitchShiftProcessor::HOP_SIZE;
 
   for (std::size_t i = 0; i < options.repetitions; ++i) {
-    const Trial trial = runTrial(ratio, primeInput, measuredInput);
+    const Trial trial = runTrial(options.path, ratio, primeInput, measuredInput);
     validateChecksum(trial.checksum);
     perFrameMicroseconds.push_back(trial.nanoseconds / (1000.0 * frameCount));
   }
@@ -238,7 +265,7 @@ void reportRatio(float ratio,
   const std::size_t p95Index = static_cast<std::size_t>(
     std::ceil(0.95 * static_cast<double>(sorted.size()))) - 1;
   const double nanosecondsPerSample =
-    middle * 1000.0 / AudioEffectPitchShiftFFT::HOP_SIZE;
+    middle * 1000.0 / voicechanger::PitchShiftProcessor::HOP_SIZE;
   const double averageThroughputFactor =
     1.0e9 / (nanosecondsPerSample * AUDIO_SAMPLE_RATE_EXACT);
 

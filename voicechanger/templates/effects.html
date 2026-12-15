@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Listen to the same voice with one effect at a time, from pitch shifts to echoes.">
+    <title>Voicechanger individual effects</title>
+    <link rel="stylesheet" href="audio.css">
+  </head>
+  <body class="voices">
+    <nav>
+      <a href="index.html">Audio samples</a>
+      <a href="voices.html">Stock voices and firmware</a>
+    </nav>
+    <main>
+      <h1>Individual effects</h1>
+      <section id="source">
+        <h2>Original recording</h2>
+        <a href="audio/source.wav" aria-label="Open original WAV">WAV</a>
+        <audio controls preload="metadata" aria-label="Original recording" src="audio/source.wav"></audio>
+      </section>
+      {% for demo in demos %}
+      <section id="{{ demo.id }}">
+        <div><h2>{{ demo.name }}</h2><p>{{ demo.description }}</p></div>
+        <a href="audio/effects/{{ demo.id }}.wav" aria-label="Open {{ demo.name }} WAV">WAV</a>
+        <audio controls preload="metadata" aria-label="{{ demo.name }}" src="audio/effects/{{ demo.id }}.wav"></audio>
+      </section>
+      {% endfor %}
+    </main>
+    <footer>
+      <nav>
+        <a href="effects.json">Effect settings</a>
+        <a href="https://github.com/maxmakesmagic/voicechanger/blob/main/docs/audio/README.md">Recording credits</a>
+      </nav>
+    </footer>
+  </body>
+</html>

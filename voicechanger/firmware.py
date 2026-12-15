@@ -8,26 +8,23 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import ROOT
+from . import ROOT, SRC
 from .presets import PASSTHROUGH, Voice, catalogue
 
 
 def stage_sketch(sketch: Path, voice: Voice) -> None:
     """Prepare an Arduino sketch that selects one voice at compile time."""
     sketch.mkdir(parents=True, exist_ok=True)
-    stock = ROOT / "stock"
-    shutil.copyfile(stock / "firmware/firmware.ino", sketch / "stock.ino")
-    for header in ("VoiceControl.h", "StockVoice.h"):
-        shutil.copyfile(stock / header, sketch / header)
-    if voice.engine in ("metallic", "passthrough"):
-        header = "Metallic.h" if voice.engine == "metallic" else "PassThrough.h"
-        shutil.copyfile(stock / header, sketch / header)
-    else:
-        header = "SpectralVoices.h"
-        for file in (header, "VocoderProcessor.h"):
-            shutil.copyfile(ROOT / "vocoder" / file, sketch / file)
+    shutil.copyfile(SRC / "firmware.ino", sketch / f"{sketch.name}.ino")
+    for header in ("VoiceControl.h", "VoiceStream.h"):
+        shutil.copyfile(SRC / header, sketch / header)
+    sources = sorted(voice.engine.sources())
+    for path in sources:
+        shutil.copyfile(path, sketch / path.name)
+    headers = (path for path in sources if path.suffix == ".h")
+    includes = "".join(f'#include "{header.name}"\n' for header in headers)
     (sketch / "SelectedVoice.h").write_text(
-        f'#include "{header}"\n'
+        f"{includes}"
         f'constexpr char voiceName[] = "{voice.stem}";\n'
         f"auto engine = {voice.expression};\n",
         encoding="utf-8",
@@ -37,10 +34,10 @@ def stage_sketch(sketch: Path, voice: Voice) -> None:
 def build(fqbn: str, selected: list[Voice]) -> None:
     """Compile each voice and record its firmware checksum and memory use."""
     board = fqbn.split(":")[2]
-    work = ROOT / "build/stock" / board
+    work = ROOT / "build/arduino" / board
     output = ROOT / "build/firmware" / board
     output.mkdir(parents=True, exist_ok=True)
-    sketch = work / "stock"
+    sketch = work / "firmware"
     objects = work / "objects"
 
     properties = subprocess.check_output(
@@ -60,8 +57,12 @@ def build(fqbn: str, selected: list[Voice]) -> None:
         metadata = voice.image_info(board)
         filename = voice.image_name(board)
         print(
-            f"Building {filename} ({voice.engine} v{voice.engine_version})", flush=True
+            f"Building {filename} ({voice.engine_tag} v{voice.engine_version})",
+            flush=True,
         )
+        # Each build reuses this generated directory for the Arduino cache.
+        if sketch.is_dir():
+            shutil.rmtree(sketch)
         stage_sketch(sketch, voice)
         subprocess.run(
             [
@@ -79,7 +80,7 @@ def build(fqbn: str, selected: list[Voice]) -> None:
             ],
             check=True,
         )
-        elf = objects / "stock.ino.elf"
+        elf = objects / f"{sketch.name}.ino.elf"
         subprocess.run(
             [
                 sys.executable,
@@ -89,7 +90,7 @@ def build(fqbn: str, selected: list[Voice]) -> None:
                 "--board",
                 fqbn,
                 "--sketch",
-                f"stock-{voice.engine}",
+                voice.size_budget,
                 "--elf",
                 elf,
                 "--teensy-size",
@@ -97,7 +98,7 @@ def build(fqbn: str, selected: list[Voice]) -> None:
             ],
             check=True,
         )
-        image = (objects / "stock.ino.hex").read_bytes()
+        image = (objects / f"{sketch.name}.ino.hex").read_bytes()
         (output / filename).write_bytes(image)
         report = json.loads(subprocess.check_output([size_tool, "--json", elf]))
         metadata["sha256"] = hashlib.sha256(image).hexdigest()

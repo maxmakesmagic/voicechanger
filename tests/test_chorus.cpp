@@ -1,5 +1,6 @@
 #include "FractionalDelayLine.h"
 #include "StereoChorus.h"
+#include "VoiceStream.h"
 
 #include <algorithm>
 #include <array>
@@ -13,11 +14,14 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace {
 
+using voicechanger::StereoChorus;
+using voicechanger::VoiceStream;
 using Samples = std::vector<int16_t>;
 
 struct StereoSamples {
@@ -28,13 +32,16 @@ struct StereoSamples {
 constexpr double kTwoPi = 6.283185307179586476925286766559;
 constexpr float kSamplesPerMillisecond = AUDIO_SAMPLE_RATE_EXACT / 1000.0f;
 
-static_assert((AudioEffectStereoChorus::DELAY_LINE_SAMPLES &
-               (AudioEffectStereoChorus::DELAY_LINE_SAMPLES - 1U)) == 0,
+static_assert(!std::is_base_of_v<AudioStream, StereoChorus>);
+static_assert(StereoChorus::stereo);
+static_assert(StereoChorus::latencySamples == 0);
+static_assert((StereoChorus::DELAY_LINE_SAMPLES &
+               (StereoChorus::DELAY_LINE_SAMPLES - 1U)) == 0,
               "the delay-line wrap mask requires a power-of-two size");
-static_assert(AudioEffectStereoChorus::MIN_DELAY_SAMPLES >= 1.0f,
+static_assert(StereoChorus::MIN_DELAY_SAMPLES >= 1.0f,
               "cubic interpolation requires a preceding sample");
-static_assert(AudioEffectStereoChorus::MAX_DELAY_SAMPLES <=
-                AudioEffectStereoChorus::DELAY_LINE_SAMPLES - 3U,
+static_assert(StereoChorus::MAX_DELAY_SAMPLES <=
+                StereoChorus::DELAY_LINE_SAMPLES - 3U,
               "cubic interpolation requires four retained samples");
 
 class TestFailure : public std::runtime_error {
@@ -73,15 +80,13 @@ float millisecondsForSamples(float samples)
   return samples / kSamplesPerMillisecond;
 }
 
-StereoSamples streamEffect(AudioEffectStereoChorus &effect,
-                           const Samples &input,
-                           bool forceAllocationFailure = false)
+StereoSamples streamEffect(StereoChorus &chorus, const Samples &input)
 {
   require(input.size() % AUDIO_BLOCK_SAMPLES == 0,
           "test input must contain whole Teensy audio blocks");
 
   AudioStream::resetTestState();
-  AudioStream::setTestAllocationFailure(forceAllocationFailure);
+  VoiceStream stream{chorus};
   StereoSamples output;
   output.left.reserve(input.size());
   output.right.reserve(input.size());
@@ -93,7 +98,7 @@ StereoSamples streamEffect(AudioEffectStereoChorus &effect,
                 AUDIO_BLOCK_SAMPLES,
                 block.data);
     AudioStream::queueTestInput(&block);
-    effect.update();
+    stream.update();
 
     const audio_block_t *left = AudioStream::transmittedSnapshot(0);
     const audio_block_t *right = AudioStream::transmittedSnapshot(1);
@@ -118,7 +123,21 @@ StereoSamples streamEffect(AudioEffectStereoChorus &effect,
           "not every right block was transmitted");
   require(AudioStream::transmissionCount() == 2U * expectedBlocks,
           "unexpected total transmission count");
+  require(AudioStream::releaseCount() == 2U * expectedBlocks,
+          "stream did not release both output blocks");
   AudioStream::resetTestState();
+  return output;
+}
+
+StereoSamples processBlocks(StereoChorus &chorus,
+                            const Samples &input)
+{
+  require(input.size() % AUDIO_BLOCK_SAMPLES == 0,
+          "test input must contain whole Teensy audio blocks");
+  StereoSamples output{input, Samples(input.size())};
+  for (std::size_t i = 0; i < input.size(); i += AUDIO_BLOCK_SAMPLES) {
+    chorus.processBlock(output.left.data() + i, output.right.data() + i);
+  }
   return output;
 }
 
@@ -215,8 +234,9 @@ void testFractionalDelayInterpolationAndWrap()
 void testNoInputDoesNothing()
 {
   AudioStream::resetTestState();
-  AudioEffectStereoChorus effect;
-  effect.update();
+  StereoChorus chorus;
+  VoiceStream stream{chorus};
+  stream.update();
   require(AudioStream::transmissionCount() == 0,
           "an empty update transmitted a block");
   require(AudioStream::releaseCount() == 0,
@@ -229,8 +249,8 @@ void testNoInputDoesNothing()
 
 void testSilenceIsExactlySilent()
 {
-  AudioEffectStereoChorus effect;
-  const Samples silence(4U * AudioEffectStereoChorus::DELAY_LINE_SAMPLES, 0);
+  StereoChorus effect;
+  const Samples silence(4U * StereoChorus::DELAY_LINE_SAMPLES, 0);
   const StereoSamples output = streamEffect(effect, silence);
   require(std::all_of(output.left.begin(), output.left.end(),
                       [](int16_t sample) { return sample == 0; }),
@@ -243,12 +263,44 @@ void testSilenceIsExactlySilent()
 void testDryBypassIsBitExact()
 {
   const Samples input = makePattern(32U * AUDIO_BLOCK_SAMPLES);
-  AudioEffectStereoChorus effect;
+  StereoChorus effect;
   require(effect.configure(18.0f, 4.0f, 0.35f, 0.0f),
           "valid dry configuration was rejected");
   const StereoSamples output = streamEffect(effect, input);
   require(output.left == input, "dry left output was not bit exact");
   require(output.right == input, "dry right output was not bit exact");
+
+  StereoChorus chorus{18.0f, 4.0f, 0.35f, 0.0f};
+  const StereoSamples dry = processBlocks(chorus, input);
+  require(dry.left == input && dry.right == input,
+          "dry processor did not fill both channels with the input");
+}
+
+void testProcessorMatchesStream()
+{
+  const Samples input = makePattern(32U * AUDIO_BLOCK_SAMPLES);
+  const Samples prefix = makeRamp(AUDIO_BLOCK_SAMPLES);
+  StereoChorus effect;
+  require(effect.configure(12.0f, 3.0f, 1.7f, 0.63f),
+          "valid comparison configuration was rejected");
+  streamEffect(effect, prefix);
+  const StereoSamples expected = streamEffect(effect, input);
+
+  StereoChorus chorus{12.0f, 3.0f, 1.7f, 0.63f};
+  Samples left = prefix;
+  chorus.processBlock(left.data(), nullptr);
+  require(left == prefix, "missing right buffer modified the input");
+  const StereoSamples actual = processBlocks(chorus, input);
+  require(actual.left == expected.left && actual.right == expected.right,
+          "missing right buffer changed subsequent stereo output");
+
+  chorus.reset();
+  effect.reset();
+  const StereoSamples afterReset = processBlocks(chorus, input);
+  const StereoSamples reference = streamEffect(effect, input);
+  require(afterReset.left == reference.left &&
+            afterReset.right == reference.right,
+          "reset processor disagreed with the AudioStream effect");
 }
 
 void testModulatedRampMatchesReference()
@@ -259,7 +311,7 @@ void testModulatedRampMatchesReference()
   constexpr float rateHz = 5.0f;
   const Samples input = makeRamp(sampleCount);
 
-  AudioEffectStereoChorus effect;
+  StereoChorus effect;
   require(effect.configure(delayMs, depthMs, rateHz, 1.0f),
           "valid wet configuration was rejected");
   const StereoSamples output = streamEffect(effect, input);
@@ -293,21 +345,21 @@ void testModulatedRampMatchesReference()
 
 void testDefaultPresetProducesMaterialStereoModulation()
 {
-  require(AudioEffectStereoChorus::DEFAULT_RATE_HZ > 0.0f,
+  require(StereoChorus::DEFAULT_RATE_HZ > 0.0f,
           "the default chorus preset has no modulation");
   const std::size_t oneCycleSamples = static_cast<std::size_t>(std::ceil(
-    AUDIO_SAMPLE_RATE_EXACT / AudioEffectStereoChorus::DEFAULT_RATE_HZ));
+    AUDIO_SAMPLE_RATE_EXACT / StereoChorus::DEFAULT_RATE_HZ));
   const std::size_t sampleCount =
     ((oneCycleSamples + AUDIO_BLOCK_SAMPLES - 1U) /
      AUDIO_BLOCK_SAMPLES) * AUDIO_BLOCK_SAMPLES;
 
-  AudioEffectStereoChorus effect;
+  StereoChorus effect;
   const StereoSamples output = streamEffect(
     effect, makeSine(sampleCount, 440.0, 12000.0));
 
   double midEnergy = 0.0;
   double sideEnergy = 0.0;
-  for (std::size_t i = AudioEffectStereoChorus::DELAY_LINE_SAMPLES;
+  for (std::size_t i = StereoChorus::DELAY_LINE_SAMPLES;
        i < sampleCount; ++i) {
     const double mid = 0.5 * (static_cast<double>(output.left[i]) +
                               static_cast<double>(output.right[i]));
@@ -327,7 +379,7 @@ void testFractionalImpulseAndWetMix()
 {
   Samples fractionalInput(AUDIO_BLOCK_SAMPLES, 0);
   fractionalInput[0] = 32000;
-  AudioEffectStereoChorus fractionalEffect;
+  StereoChorus fractionalEffect;
   require(fractionalEffect.configure(millisecondsForSamples(1.5f),
                                        0.0f, 0.0f, 1.0f),
           "valid fractional-delay configuration was rejected");
@@ -346,7 +398,7 @@ void testFractionalImpulseAndWetMix()
   constexpr std::size_t delaySamples = 256;
   Samples mixedInput(4U * AUDIO_BLOCK_SAMPLES, 0);
   mixedInput[100] = 32000;
-  AudioEffectStereoChorus mixedEffect;
+  StereoChorus mixedEffect;
   require(mixedEffect.configure(millisecondsForSamples(delaySamples),
                                   0.0f, 0.0f, 0.25f),
           "valid crossfade configuration was rejected");
@@ -363,7 +415,7 @@ void testCubicOvershootSaturates()
   const auto runPattern = [](const std::array<int16_t, 4> &pattern) {
     Samples input(AUDIO_BLOCK_SAMPLES, 0);
     std::copy(pattern.begin(), pattern.end(), input.begin());
-    AudioEffectStereoChorus effect;
+    StereoChorus effect;
     require(effect.configure(millisecondsForSamples(1.5f),
                              0.0f, 0.0f, 1.0f),
             "valid saturation-test configuration was rejected");
@@ -394,8 +446,8 @@ void testCubicOvershootSaturates()
 void testDelayEndpointsAndMaximumRate()
 {
   for (const std::size_t delaySamples : {
-         static_cast<std::size_t>(AudioEffectStereoChorus::MIN_DELAY_SAMPLES),
-         static_cast<std::size_t>(AudioEffectStereoChorus::MAX_DELAY_SAMPLES)}) {
+         static_cast<std::size_t>(StereoChorus::MIN_DELAY_SAMPLES),
+         static_cast<std::size_t>(StereoChorus::MAX_DELAY_SAMPLES)}) {
     const std::size_t sampleCount =
       ((delaySamples + 1U + AUDIO_BLOCK_SAMPLES - 1U) /
        AUDIO_BLOCK_SAMPLES) * AUDIO_BLOCK_SAMPLES;
@@ -404,7 +456,7 @@ void testDelayEndpointsAndMaximumRate()
     Samples expected(sampleCount, 0);
     expected[delaySamples] = 16000;
 
-    AudioEffectStereoChorus effect;
+    StereoChorus effect;
     require(effect.configure(millisecondsForSamples(
                                static_cast<float>(delaySamples)),
                              0.0f, 0.0f, 1.0f),
@@ -415,18 +467,18 @@ void testDelayEndpointsAndMaximumRate()
   }
 
   const float centre =
-    (AudioEffectStereoChorus::MIN_DELAY_SAMPLES +
-     AudioEffectStereoChorus::MAX_DELAY_SAMPLES) * 0.5f;
+    (StereoChorus::MIN_DELAY_SAMPLES +
+     StereoChorus::MAX_DELAY_SAMPLES) * 0.5f;
   const float depth =
-    (AudioEffectStereoChorus::MAX_DELAY_SAMPLES -
-     AudioEffectStereoChorus::MIN_DELAY_SAMPLES) * 0.5f;
-  AudioEffectStereoChorus envelopeEffect;
+    (StereoChorus::MAX_DELAY_SAMPLES -
+     StereoChorus::MIN_DELAY_SAMPLES) * 0.5f;
+  StereoChorus envelopeEffect;
   require(envelopeEffect.configure(millisecondsForSamples(centre),
                                      millisecondsForSamples(depth),
                                      0.0f, 1.0f),
           "the exact delay envelope bounds were rejected");
   require(envelopeEffect.configure(18.0f, 4.0f,
-                                     AudioEffectStereoChorus::MAX_RATE_HZ,
+                                     StereoChorus::MAX_RATE_HZ,
                                      0.5f),
           "the documented maximum LFO rate was rejected");
 }
@@ -437,7 +489,7 @@ void testSettledDcGain()
   constexpr std::size_t settledStart = 1536;
   for (const int16_t level : {std::numeric_limits<int16_t>::min(),
                               std::numeric_limits<int16_t>::max()}) {
-    AudioEffectStereoChorus effect;
+    StereoChorus effect;
     const StereoSamples output = streamEffect(effect, Samples(sampleCount, level));
     for (std::size_t i = settledStart; i < sampleCount; ++i) {
       require(std::abs(static_cast<int>(output.left[i]) - level) <= 1,
@@ -457,7 +509,7 @@ void testInvalidConfigurationsAreAtomic()
   const float nan = std::numeric_limits<float>::quiet_NaN();
   const float infinity = std::numeric_limits<float>::infinity();
   const float maximumDelayMs = millisecondsForSamples(
-    AudioEffectStereoChorus::MAX_DELAY_SAMPLES);
+    StereoChorus::MAX_DELAY_SAMPLES);
   const std::array<std::array<float, 4>, 13> invalid = {{
     {{nan, baselineDepth, baselineRate, baselineWet}},
     {{baselineDelay, infinity, baselineRate, baselineWet}},
@@ -467,7 +519,7 @@ void testInvalidConfigurationsAreAtomic()
     {{baselineDelay, -0.1f, baselineRate, baselineWet}},
     {{baselineDelay, baselineDepth, -0.1f, baselineWet}},
     {{baselineDelay, baselineDepth,
-      AudioEffectStereoChorus::MAX_RATE_HZ + 0.1f, baselineWet}},
+      StereoChorus::MAX_RATE_HZ + 0.1f, baselineWet}},
     {{baselineDelay, baselineDepth, baselineRate, -0.1f}},
     {{baselineDelay, baselineDepth, baselineRate, 1.1f}},
     {{millisecondsForSamples(2.0f), millisecondsForSamples(2.0f),
@@ -477,8 +529,8 @@ void testInvalidConfigurationsAreAtomic()
       baselineRate, baselineWet}},
   }};
 
-  AudioEffectStereoChorus candidate;
-  AudioEffectStereoChorus reference;
+  StereoChorus candidate;
+  StereoChorus reference;
   require(candidate.configure(baselineDelay, baselineDepth,
                               baselineRate, baselineWet),
           "candidate baseline configuration was rejected");
@@ -496,14 +548,21 @@ void testInvalidConfigurationsAreAtomic()
   require(candidateOutput.left == referenceOutput.left &&
             candidateOutput.right == referenceOutput.right,
           "rejected configuration changed subsequent output");
+
+  StereoChorus invalidInitial{nan, 0.0f, 0.0f, 0.0f};
+  StereoChorus defaults;
+  const StereoSamples fallback = processBlocks(invalidInitial, input);
+  const StereoSamples expected = streamEffect(defaults, input);
+  require(fallback.left == expected.left && fallback.right == expected.right,
+          "invalid constructor settings did not retain the default preset");
 }
 
 void testResetClearsHistoryAndPhase()
 {
   const Samples disturbance = makePattern(24U * AUDIO_BLOCK_SAMPLES);
   const Samples probe = makeRamp(48U * AUDIO_BLOCK_SAMPLES);
-  AudioEffectStereoChorus resetEffect;
-  AudioEffectStereoChorus freshEffect;
+  StereoChorus resetEffect;
+  StereoChorus freshEffect;
   require(resetEffect.configure(14.0f, 3.0f, 2.0f, 0.75f) &&
             freshEffect.configure(14.0f, 3.0f, 2.0f, 0.75f),
           "valid reset-test configuration was rejected");
@@ -519,8 +578,8 @@ void testResetClearsHistoryAndPhase()
 void testBypassContinuesRecordingHistoryAndPhase()
 {
   constexpr float wetMix = 0.65f;
-  AudioEffectStereoChorus bypassed;
-  AudioEffectStereoChorus reference;
+  StereoChorus bypassed;
+  StereoChorus reference;
   require(bypassed.configure(14.0f, 3.0f, 2.3f, 0.0f),
           "valid bypass-history configuration was rejected");
   require(reference.configure(14.0f, 3.0f, 2.3f, wetMix),
@@ -543,8 +602,8 @@ void testBypassContinuesRecordingHistoryAndPhase()
 void testAllocationFailureFallsBackToDryAndPreservesState()
 {
   constexpr float wetMix = 0.65f;
-  AudioEffectStereoChorus starved;
-  AudioEffectStereoChorus reference;
+  StereoChorus starved;
+  StereoChorus reference;
   require(starved.configure(14.0f, 3.0f, 2.3f, wetMix) &&
             reference.configure(14.0f, 3.0f, 2.3f, wetMix),
           "valid allocation-failure configuration was rejected");
@@ -555,7 +614,8 @@ void testAllocationFailureFallsBackToDryAndPreservesState()
   AudioStream::resetTestState();
   AudioStream::setTestAllocationFailure(true);
   AudioStream::queueTestInput(&block);
-  starved.update();
+  VoiceStream stream{starved};
+  stream.update();
   require(AudioStream::lastTransmitted(0) == &block &&
             AudioStream::lastTransmitted(1) == &block,
           "allocation failure did not send the dry block to both outputs");
@@ -591,6 +651,7 @@ int main()
     {"no input", testNoInputDoesNothing},
     {"silence", testSilenceIsExactlySilent},
     {"bit-exact dry bypass", testDryBypassIsBitExact},
+    {"stereo processor and stream", testProcessorMatchesStream},
     {"modulated ramp reference", testModulatedRampMatchesReference},
     {"material default stereo modulation",
      testDefaultPresetProducesMaterialStereoModulation},

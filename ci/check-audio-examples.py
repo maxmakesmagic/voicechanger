@@ -15,38 +15,10 @@ MAX_ABSOLUTE_DELTA = 4
 MAX_RMS_DELTA = 1.0
 
 EXAMPLES = (
-    ("pitch-up-1.25.wav", ("pitch", "--ratio", "1.25")),
-    ("pitch-down-0.80.wav", ("pitch", "--ratio", "0.80")),
-    (
-        "chorus.wav",
-        (
-            "chorus",
-            "--delay-ms",
-            "18",
-            "--depth-ms",
-            "8",
-            "--rate-hz",
-            "0.8",
-            "--wet",
-            "0.6",
-        ),
-    ),
-    (
-        "vocoder.wav",
-        (
-            "vocoder",
-            "--carrier-hz",
-            "110",
-            "--attack-ms",
-            "2",
-            "--release-ms",
-            "35",
-            "--noise-mix",
-            "0.25",
-            "--gate-dbfs",
-            "-60",
-        ),
-    ),
+    ("pitch-up-1.25.wav", ("voice", "pitch-up")),
+    ("pitch-down-0.80.wav", ("voice", "pitch-down")),
+    ("chorus.wav", ("voice", "chorus")),
+    ("vocoder.wav", ("voice", "vocoder")),
 )
 
 

@@ -18,22 +18,13 @@ if [[ ! -x "$renderer" ]]; then
   exit 1
 fi
 
-"$renderer" pitch --ratio 1.25 \
-  "$audio_dir/source.wav" "$audio_dir/pitch-up-1.25.wav"
-"$renderer" pitch --ratio 0.80 \
-  "$audio_dir/source.wav" "$audio_dir/pitch-down-0.80.wav"
-"$renderer" chorus \
-  --delay-ms 18.0 \
-  --depth-ms 8.0 \
-  --rate-hz 0.8 \
-  --wet 0.6 \
-  "$audio_dir/source.wav" "$audio_dir/chorus.wav"
-"$renderer" vocoder \
-  --carrier-hz 110 \
-  --attack-ms 2 \
-  --release-ms 35 \
-  --noise-mix 0.25 \
-  --gate-dbfs -60 \
-  "$audio_dir/source.wav" "$audio_dir/vocoder.wav"
+render_example() {
+  "$renderer" voice "$1" "$audio_dir/source.wav" "$audio_dir/$2.wav"
+}
+
+render_example pitch-up pitch-up-1.25
+render_example pitch-down pitch-down-0.80
+render_example chorus chorus
+render_example vocoder vocoder
 
 echo "Rendered audio examples in $audio_dir"

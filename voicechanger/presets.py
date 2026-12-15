@@ -5,19 +5,24 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import struct
-from dataclasses import dataclass
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Annotated, Literal, Union
 
-from . import ROOT
+from pydantic import Field, TypeAdapter
 
-SPECTRAL = {
-    "choir": "Choir",
-    "wraith": "Wraith",
-    "swarm": "Swarm",
-    "haunting": "Haunting",
-    "oracle": "Oracle",
-}
+from . import ROOT, SRC
+from .demos import Demo, demos
+from .engines import (
+    ChorusEngine,
+    Engine,
+    MetallicEngine,
+    PitchShiftEngine,
+    SpectralEngine,
+    VocoderEngine,
+)
+from .pipeline import PipelineEngine
+from .validation import ManifestModel
 
 
 def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -30,62 +35,42 @@ def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
-def fields(obj: object, *expected: str) -> None:
-    """Require all listed fields and reject unknown ones."""
-    if not isinstance(obj, dict) or set(obj) != set(expected):
-        raise ValueError(f"expected exactly these fields: {', '.join(expected)}")
+# Strict integers also reject true and 1.0, which compare equal to 1.
+Version = Annotated[int, Field(ge=1, le=1)]
+Text = Annotated[str, Field(pattern=re.compile(r"\S"))]
 
 
-def number(value: object, low: float, high: float) -> float:
-    """Return an in-range number at the precision the Teensy uses."""
-    if (type(value) is int or type(value) is float) and low <= value <= high:
-        return struct.unpack("f", struct.pack("f", value))[0]
-    raise ValueError(f"expected a number in [{low}, {high}], got {value!r}")
+class Voice(ManifestModel):
+    """Load a voice once and use the same settings for a preview and a board.
 
+    For example, `Voice.read(ROOT / "voices/choir/voice.json")` reads a
+    preset from disk. The JSON field `engine` selects a processor type.
+    Python stores that short name in `voice.engine_tag` and turns the
+    `parameters` object into `voice.engine`.
 
-def pair(value: object) -> tuple[object, object]:
-    """Read a two-element array from the manifest."""
-    if not isinstance(value, list) or len(value) != 2:
-        raise ValueError("expected a pair of values")
-    return value[0], value[1]
+    Use `voice.expression` to build the processor in C++ and `voice.preset()`
+    to compare the settings in the renderer and the firmware. A display
+    name can change without changing the sound.
+    """
 
+    schema_version: Version = Field(alias="schema")
+    id: str = Field(pattern=r"^[a-z][a-z0-9-]{0,47}$")
+    name: Text
+    revision: int = Field(ge=1, le=65535)
+    description: Text
+    engine_tag: str = Field(alias="engine")
+    engine_version: Version
+    engine: Engine = Field(alias="parameters")
 
-def initializer(engine: str, params: dict[str, object]) -> str:
-    """Validate the engine settings and emit a C++ initializer."""
-    if engine == "metallic":
-        fields(params, "ringHz", "tapSamples", "feedback")
-        hz = number(params["ringHz"], 1, 20000)
-        a, b = pair(params["tapSamples"])
-        if any(type(t) is not int or not 1 <= t <= 128 for t in (a, b)):
-            raise ValueError("tapSamples must be integers from 1 to 128")
-        x, y = (number(v, -1, 1) for v in pair(params["feedback"]))
-        if number(abs(x) + abs(y), 0, 2) >= 1:
-            raise ValueError("absolute feedback gains must sum to less than one")
-        return (
-            "voicechanger::Metallic{voicechanger::Metallic::Preset{"
-            f"{hz}f, {{{a}, {b}}}, {{{x}f, {y}f}}" + "}}"
-        )
-    if engine not in SPECTRAL:
-        raise ValueError(f"unknown engine {engine!r}")
-    fields(params, "attackMs", "releaseMs", "gateDbfs")
-    attack = number(params["attackMs"], 0, 1000)
-    release = number(params["releaseMs"], 0, 5000)
-    gate = number(params["gateDbfs"], -96, 0)
-    return f"voicechanger::{SPECTRAL[engine]}{{{attack}f, {release}f, {gate}f}}"
+    @property
+    def expression(self) -> str:
+        """Construct the processor from its validated settings."""
+        return self.engine.initializer()
 
-
-@dataclass(frozen=True)
-class Voice:
-    """A validated preset shared by the renderer and firmware build."""
-
-    id: str
-    name: str
-    revision: int
-    description: str
-    engine: str
-    engine_version: int
-    parameters: dict[str, object]
-    expression: str
+    @property
+    def size_budget(self) -> str:
+        """Use a separate memory limit for each choice of components."""
+        return self.id
 
     def image_name(self, board: str) -> str:
         """Return the firmware filename for this revision and board."""
@@ -104,9 +89,9 @@ class Voice:
         return {
             "voice": self.id,
             "revision": self.revision,
-            "engine": self.engine,
+            "engine": self.engine_tag,
             "engineVersion": self.engine_version,
-            "parameters": self.parameters,
+            "parameters": self.engine.model_dump(mode="json", by_alias=True),
         }
 
     @property
@@ -114,8 +99,8 @@ class Voice:
         """Return the versioned filename stem for this voice."""
         return f"{self.id}-r{self.revision}"
 
-    @classmethod
-    def read(cls, path: Path) -> Voice:
+    @staticmethod
+    def read(path: Path) -> Voice:
         """Load a voice from its manifest and validate the directory name."""
         if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
             raise ValueError("expected a regular voice.json file")
@@ -124,52 +109,136 @@ class Voice:
         doc = json.loads(
             path.read_text(encoding="utf-8"), object_pairs_hook=unique_object
         )
-        fields(
-            doc,
-            "schema",
-            "id",
-            "name",
-            "revision",
-            "description",
-            "engine",
-            "engineVersion",
-            "parameters",
-        )
-        for key in ("schema", "engineVersion", "revision"):
-            if type(doc[key]) is not int or not 1 <= doc[key] <= 65535:
-                raise ValueError(f"invalid {key}")
-        if doc["schema"] != 1 or doc["engineVersion"] != 1:
-            raise ValueError("only schema 1 and engine version 1 are supported")
-        for key in ("id", "name", "engine", "description"):
-            if not isinstance(doc[key], str) or not doc[key].strip():
-                raise ValueError(f"expected nonempty {key}")
-        if (
-            not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", doc["id"])
-            or doc["id"] != path.parent.name
-            or doc["id"] == "passthrough"
-        ):
+        voice = MANIFEST.validate_python(doc)
+        if voice.id != path.parent.name or voice.id == "passthrough":
             raise ValueError("id must match the directory and cannot be passthrough")
-        return cls(
-            doc["id"],
-            doc["name"],
-            doc["revision"],
-            doc["description"],
-            doc["engine"],
-            doc["engineVersion"],
-            doc["parameters"],
-            initializer(doc["engine"], doc["parameters"]),
-        )
+        return voice
 
 
-PASSTHROUGH = Voice(
-    "passthrough",
-    "Passthrough",
-    1,
-    "Unprocessed microphone.",
-    "passthrough",
-    1,
-    {},
-    "voicechanger::PassThrough{}",
+class FixedEngineVoice(Voice):
+    """Share a memory limit when settings only change parameter values.
+
+    All presets of the same fixed engine compile the same processors.
+    The colon in the key keeps these limits separate from the voice IDs
+    used for pipelines and spectral voices.
+    """
+
+    @property
+    def size_budget(self) -> str:
+        """Select the limit for this engine on the chosen board."""
+        return f"engine:{self.engine_tag}"
+
+
+class MetallicVoice(FixedEngineVoice):
+    """Use one metallic processor for the entire voice.
+
+    Start with `voices/foundry/voice.json`. Change `parameters.ringHz`
+    to adjust the buzz. See `MetallicEngine` for the two short echoes.
+    """
+
+    engine_tag: Literal["metallic"] = Field(alias="engine")
+    engine: MetallicEngine = Field(alias="parameters")
+
+
+class SpectralVoice(Voice):
+    """Use a vocoder to give a sound the shape of your words.
+
+    Compare `voices/choir/voice.json` with `voices/wraith/voice.json`.
+    The first shapes a chord and the second shapes noise. Both use the
+    same `spectral` tag. See `SpectralEngine` for the settings.
+    """
+
+    engine_tag: Literal["spectral"] = Field(alias="engine")
+    engine: SpectralEngine = Field(alias="parameters")
+
+
+class PipelineVoice(Voice):
+    """Mix a voice from several independent copies of the microphone.
+
+    Set `engine` to `pipeline` and supply `parameters.layers`. See
+    `PipelineEngine` for a two-layer example that adds a lower note to
+    live speech.
+    """
+
+    engine_tag: Literal["pipeline"] = Field(alias="engine")
+    engine: PipelineEngine = Field(alias="parameters")
+
+
+class PitchShiftVoice(FixedEngineVoice):
+    """Change the pitch of the whole voice.
+
+    Copy `voices/pitch-up/voice.json` and set `parameters.ratio`. The same
+    processor handles upward and downward shifts.
+    """
+
+    engine_tag: Literal["pitch_shift"] = Field(alias="engine")
+    engine: PitchShiftEngine = Field(alias="parameters")
+
+
+class VocoderVoice(FixedEngineVoice):
+    """Use the original vocoder on its own.
+
+    Start with `voices/vocoder/voice.json`. Change the note with
+    `parameters.carrierHz` or mix in noise with `parameters.noiseMix`.
+    """
+
+    engine_tag: Literal["vocoder"] = Field(alias="engine")
+    engine: VocoderEngine = Field(alias="parameters")
+
+
+class ChorusVoice(FixedEngineVoice):
+    """Create a stereo voice from one microphone.
+
+    Start with `voices/chorus/voice.json`. Listen on two speakers or
+    headphones to hear the delayed copies move in opposite directions.
+    """
+
+    engine_tag: Literal["chorus"] = Field(alias="engine")
+    engine: ChorusEngine = Field(alias="parameters")
+
+
+Manifest = Annotated[
+    Union[
+        MetallicVoice,
+        SpectralVoice,
+        PipelineVoice,
+        PitchShiftVoice,
+        VocoderVoice,
+        ChorusVoice,
+    ],
+    Field(discriminator="engine_tag"),
+]
+MANIFEST = TypeAdapter(Manifest)
+
+
+class PassThrough(Engine):
+    """Send the original microphone signal to the output for recovery.
+
+    Use the built-in `PASSTHROUGH` voice to build the recovery image.
+    The catalogue plays the original recording for this entry. It takes
+    no settings and cannot appear as the engine in a user manifest.
+    """
+
+    def sources(self) -> set[Path]:
+        """Include only the direct microphone path."""
+        return {SRC / "PassThrough.h"}
+
+    def initializer(self) -> str:
+        """Emit the processor for the unmodified microphone signal."""
+        return "voicechanger::PassThrough{}"
+
+
+PASSTHROUGH = Voice.model_validate(
+    {
+        "schema": 1,
+        "id": "passthrough",
+        "name": "Passthrough",
+        "revision": 1,
+        "description": "Unprocessed microphone.",
+        "engine": "passthrough",
+        "engineVersion": 1,
+        "parameters": PassThrough(),
+    }
 )
 
 
@@ -186,26 +255,35 @@ def catalogue(directory: Path = ROOT / "voices") -> list[Voice]:
     return voices
 
 
-def host_header(voices: list[Voice]) -> str:
-    """Generate the renderer's preset list and voice selection code."""
+def host_header(voices: Sequence[Voice | Demo], *, demo: bool = False) -> str:
+    """Emit separate C++ lists and render functions for voices and demos."""
+    prefix = "demo" if demo else "stock"
+    kind = "Demo" if demo else "Voice"
     presets = json.dumps([v.preset() for v in voices], sort_keys=True)
+    ids = ", ".join(json.dumps(voice.id) for voice in voices)
+    headers = {
+        path.name
+        for voice in voices
+        for path in voice.engine.sources()
+        if path.suffix == ".h"
+    }
     lines = [
         "#pragma once",
-        '#include "Metallic.h"',
-        '#include "SpectralVoices.h"',
+        *(f'#include "{name}"' for name in sorted(headers)),
         "#include <string>",
         "",
-        f'inline constexpr char stockPresets[] = R"json({presets})json";',
+        f'inline constexpr char {prefix}Presets[] = R"json({presets})json";',
+        f"inline constexpr const char *{prefix}VoiceIds[] = {{{ids}}};",
         "",
         "template <typename Render>",
-        "bool renderVoice(const std::string &id, Render render)",
+        f"bool render{kind}(const std::string &id, Render render)",
         "{",
     ]
     for voice in voices:
         lines.extend(
             [
                 f'  if (id == "{voice.id}") {{',
-                f"    render({voice.expression});",
+                f"    render({voice.engine.initializer()});",
                 "    return true;",
                 "  }",
             ]
@@ -215,11 +293,21 @@ def host_header(voices: list[Voice]) -> str:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("header", type=Path)
+    parser.add_argument("output", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--demos", action="store_true", help="generate effect demos")
+    mode.add_argument(
+        "--schema", action="store_true", help="write JSON Schema for voice.json"
+    )
     args = parser.parse_args()
     try:
-        text = host_header(catalogue())
-        if not args.header.exists() or args.header.read_text() != text:
-            args.header.write_text(text, encoding="utf-8")
+        if args.schema:
+            text = json.dumps(MANIFEST.json_schema(), indent=2) + "\n"
+        elif args.demos:
+            text = host_header(demos(), demo=True)
+        else:
+            text = host_header(catalogue())
+        if not args.output.exists() or args.output.read_text() != text:
+            args.output.write_text(text, encoding="utf-8")
     except (OSError, ValueError) as error:
         parser.error(str(error))

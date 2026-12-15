@@ -3,12 +3,28 @@
   "id": "choir",
   "name": "Choir",
   "revision": 1,
-  "engine": "choir",
+  "engine": "spectral",
   "engineVersion": 1,
   "description": "Four voices sing each word in a D minor chord.",
   "parameters": {
     "attackMs": 2,
     "releaseMs": 48,
-    "gateDbfs": -51
+    "gateDbfs": -51,
+    "carrier": {
+      "type": "chord",
+      "frequenciesHz": [
+        146.83,
+        220,
+        293.66,
+        349.23
+      ]
+    },
+    "bands": "smooth_bass",
+    "mix": {
+      "type": "aligned",
+      "wet": 0.96,
+      "consonants": 0.47,
+      "dry": 0.11
+    }
   }
 }

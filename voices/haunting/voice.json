@@ -3,12 +3,22 @@
   "id": "haunting",
   "name": "Haunting",
   "revision": 1,
-  "engine": "haunting",
+  "engine": "spectral",
   "engineVersion": 1,
   "description": "A whisper repeats the end of a phrase after a pause.",
   "parameters": {
     "attackMs": 2,
     "releaseMs": 22,
-    "gateDbfs": -51
+    "gateDbfs": -51,
+    "carrier": {
+      "type": "noise"
+    },
+    "bands": "reply",
+    "mix": {
+      "type": "duck",
+      "wet": 1.34,
+      "dry": 0.87,
+      "ducking": 42
+    }
   }
 }

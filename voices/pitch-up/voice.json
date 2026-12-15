@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "id": "pitch-up",
+  "name": "Pitch up",
+  "revision": 1,
+  "engine": "pitch_shift",
+  "engineVersion": 1,
+  "description": "Raise the pitch of speech by 25%.",
+  "parameters": {
+    "ratio": 1.25
+  }
+}

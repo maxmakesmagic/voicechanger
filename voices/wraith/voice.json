@@ -3,12 +3,21 @@
   "id": "wraith",
   "name": "Wraith",
   "revision": 1,
-  "engine": "wraith",
+  "engine": "spectral",
   "engineVersion": 1,
   "description": "A breathy whisper follows your speech.",
   "parameters": {
     "attackMs": 2,
     "releaseMs": 22,
-    "gateDbfs": -51
+    "gateDbfs": -51,
+    "carrier": {
+      "type": "noise"
+    },
+    "bands": "direct",
+    "mix": {
+      "type": "high_pass",
+      "wet": 1.75,
+      "consonants": 0.16
+    }
   }
 }
