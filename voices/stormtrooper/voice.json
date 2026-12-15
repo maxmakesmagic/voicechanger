@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "stormtrooper",
+  "name": "Stormtrooper",
+  "revision": 1,
+  "engine": "pipeline",
+  "engineVersion": 1,
+  "description": "A narrow helmet radio tone with a gritty edge on louder syllables.",
+  "parameters": {
+    "layers": [
+      {
+        "gain": 0.185,
+        "stages": [
+          {
+            "effect": "band_pass",
+            "lowHz": 1020,
+            "highHz": 2300
+          },
+          {
+            "effect": "soft_clip",
+            "drive": 17
+          },
+          {
+            "effect": "resonant_filter",
+            "frequencyHz": 1930,
+            "q": 1.73
+          }
+        ]
+      },
+      {
+        "gain": 0.235,
+        "stages": [
+          {
+            "effect": "band_pass",
+            "lowHz": 1170,
+            "highHz": 2450
+          },
+          {
+            "effect": "resonant_filter",
+            "frequencyHz": 970,
+            "q": 4.4
+          },
+          {
+            "effect": "soft_clip",
+            "drive": 16
+          },
+          {
+            "effect": "band_pass",
+            "lowHz": 695,
+            "highHz": 2220
+          }
+        ]
+      }
+    ]
+  }
+}

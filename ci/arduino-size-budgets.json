@@ -35,6 +35,11 @@
       "RAM1": 117920,
       "RAM2": 18656
     },
+    "stormtrooper": {
+      "FLASH": 75772,
+      "RAM1": 76064,
+      "RAM2": 18656
+    },
     "swarm": {
       "FLASH": 91132,
       "RAM1": 111904,
@@ -85,6 +90,11 @@
     "engine:pitch_shift": {
       "FLASH": 95228,
       "RAM1": 118944,
+      "RAM2": 18656
+    },
+    "stormtrooper": {
+      "FLASH": 76796,
+      "RAM1": 76096,
       "RAM2": 18656
     },
     "swarm": {
