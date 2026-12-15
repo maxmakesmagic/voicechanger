@@ -7,11 +7,14 @@
   "engineVersion": 1,
   "description": "A metallic voice with clear consonants.",
   "parameters": {
+    // Give the low part of the voice a 52 Hz buzz. High consonants stay clear.
     "ringHz": 52,
+    // These echoes arrive about 1.8 and 0.9 ms late. They fuse into a metallic ring.
     "tapSamples": [
       79,
       41
     ],
+    // Feed part of each echo back into the next one. The minus sign flips the second echo.
     "feedback": [
       0.56,
       -0.31

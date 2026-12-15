@@ -10,10 +10,14 @@
     "attackMs": 2,
     "releaseMs": 22,
     "gateDbfs": -51,
+    // Use noise in place of a musical note to turn speech into a whisper.
     "carrier": {
       "type": "noise"
     },
+    // Follow each syllable as it happens, with no held vowel or reply.
     "bands": "direct",
+    // Cut the low rumble from the whisper and mix in a little of the original
+    // consonants so the listener can still hear where words start.
     "mix": {
       "type": "high_pass",
       "wet": 1.75,

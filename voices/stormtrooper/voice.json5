@@ -7,8 +7,11 @@
   "engineVersion": 1,
   "description": "A narrow helmet radio tone with a gritty edge on louder syllables.",
   "parameters": {
+    // Mix two copies of the same speech. Both lose the bass and treble
+    // so the voice sounds like it comes through a small helmet speaker.
     "layers": [
       {
+        // Distort the louder syllables first, then bring out the bright edge near 1930 Hz.
         "gain": 0.185,
         "stages": [
           {
@@ -28,6 +31,8 @@
         ]
       },
       {
+        // Bring out the hollow 970 Hz tone before distortion so it drives the grit.
+        // The last filter trims the extra high frequencies that distortion adds.
         "gain": 0.235,
         "stages": [
           {

@@ -10,6 +10,7 @@
     "attackMs": 2,
     "releaseMs": 48,
     "gateDbfs": -51,
+    // Your words shape four gently drifting notes. D, A, D and F form a D minor chord.
     "carrier": {
       "type": "chord",
       "frequenciesHz": [
@@ -19,7 +20,9 @@
         349.23
       ]
     },
+    // Share the bass across nearby notes so the chord stays full as vowels change.
     "bands": "smooth_bass",
+    // Blend the consonants back in so words like “sing” keep their S.
     "mix": {
       "type": "aligned",
       "wet": 0.96,

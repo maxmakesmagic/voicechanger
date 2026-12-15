@@ -7,9 +7,13 @@
   "engineVersion": 1,
   "description": "Two delayed copies of your voice drift apart and back together.",
   "parameters": {
+    // Each ear hears the original and a copy that drifts from 10 to 26 ms late.
     "delayMs": 18,
     "depthMs": 8,
+    // As one delay grows, the other shrinks. The two copies bend in pitch
+    // in opposite directions once every 1.25 seconds.
     "rateHz": 0.8,
+    // Each ear gets 60% of its delayed copy and 40% of the original.
     "wet": 0.6
   }
 }

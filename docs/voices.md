@@ -1,7 +1,7 @@
 # Stock voices
 
 A voice can use one processor or mix several [layers](#mix-a-layered-voice).
-The same [manifest](../voices/foundry/voice.json) supplies the desktop
+The same [manifest](../voices/foundry/voice.json5) supplies the desktop
 preview and the firmware.
 Each board image contains one voice. Passthrough is a separate recovery image.
 
@@ -94,12 +94,17 @@ successful build on `main` deploys it.
 3. Rebuild the renderer and listen to the new voice. Rebuild both boards and
    the catalogue before distributing the files.
 
+Each voice lives in a `voice.json5` file. Use `//` for a short note or
+`/* ... */` for several lines. For example, explain why the voice mixes
+in some of the original speech. Comments do not change the sound or the
+revision. The demo list and generated files still use standard JSON.
+
 A parameter change needs no C++ edits. Increase the revision when you change
 the sound of an existing voice. A new processing algorithm needs an engine
 implementation, manifest validation, tests and size limits for both boards.
 
 To get field suggestions in your editor, generate the JSON Schema and
-associate it with `voices/*/voice.json` in the editor settings.
+associate it with `voices/*/voice.json5` in the editor settings.
 
 ```sh
 uv run --locked -m voicechanger.presets --schema build/voice.schema.json
@@ -110,7 +115,7 @@ total feedback gain and the order of the stages.
 
 ### Manifest version 1
 
-Every field in [Foundry](../voices/foundry/voice.json) is required. The
+Every field in [Foundry](../voices/foundry/voice.json5) is required. The
 [validator](../voicechanger/presets.py) rejects unknown fields, duplicate keys,
 unsupported versions, nonfinite numbers and manifests larger than 16 KiB.
 Version 1 accepts no external assets or executable code.
@@ -139,14 +144,14 @@ The four [original recordings](audio/README.md) use the same manifests as
 the generated firmware. Each engine takes one microphone input.
 
 - `pitch_shift` changes pitch without changing how fast you speak. Set
-  `ratio` to a positive number. [Pitch up](../voices/pitch-up/voice.json)
-  uses 1.25 and [Pitch down](../voices/pitch-down/voice.json) uses 0.8.
+  `ratio` to a positive number. [Pitch up](../voices/pitch-up/voice.json5)
+  uses 1.25 and [Pitch down](../voices/pitch-down/voice.json5) uses 0.8.
 - `vocoder` makes a single buzzing note follow the words. Set `carrierHz`
   from 40 to 1000 Hz. Raise `noiseMix` from 0 toward 1 for more hiss.
-  The [original vocoder](../voices/vocoder/voice.json) uses the same
+  The [original vocoder](../voices/vocoder/voice.json5) uses the same
   attack, release and gate ranges as the spectral engine.
 - `chorus` sends different copies to the two speakers. In the
-  [stereo example](../voices/chorus/voice.json), `delayMs` is 18 and
+  [stereo example](../voices/chorus/voice.json5), `delayMs` is 18 and
   `depthMs` is 8. The delay sweeps from 10 to 26 ms. Both endpoints
   must fit between 1 and 2045 samples at 44.1 kHz. Set `rateHz` from
   0 to 5 sweeps per second and `wet` from 0 for the original voice
@@ -197,10 +202,10 @@ The [carrier classes](../voicechanger/spectral.py) also support these sources.
   ends meet cleanly. Set `noiseMix` from 0 to 1 to blend in a hiss.
   The entire manifest must still fit in 16 KiB.
 
-[Choir](../voices/choir/voice.json) and [Oracle](../voices/oracle/voice.json)
+[Choir](../voices/choir/voice.json5) and [Oracle](../voices/oracle/voice.json5)
 use the same four notes. Choir smooths the bass and blends in consonants.
 Oracle holds vowels and fades the chord under live speech. To hear a
-whispered reply, [Haunting](../voices/haunting/voice.json) combines noise
+whispered reply, [Haunting](../voices/haunting/voice.json5) combines noise
 with `reply` and `duck`.
 
 ## Mix a layered voice

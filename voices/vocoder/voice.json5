@@ -7,10 +7,14 @@
   "engineVersion": 1,
   "description": "A low buzzing note takes the shape of your words.",
   "parameters": {
+    // Use a steady 110 Hz buzz as the voice. Your mouth shapes the buzz into words.
     "carrierHz": 110,
+    // Catch the start of each syllable quickly and let it fade more slowly.
     "attackMs": 2,
     "releaseMs": 35,
+    // Mix in some hiss so sounds such as S and F come through.
     "noiseMix": 0.25,
+    // Let the buzz fade when the microphone level falls below this threshold.
     "gateDbfs": -60
   }
 }

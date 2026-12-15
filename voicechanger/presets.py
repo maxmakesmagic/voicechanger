@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Literal, Union
 
+import json5
 from pydantic import Field, TypeAdapter
 
 from . import ROOT, SRC
@@ -24,17 +25,6 @@ from .engines import (
 from .pipeline import PipelineEngine
 from .validation import ManifestModel
 
-
-def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    """Reject duplicate keys before the JSON decoder can discard a value."""
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate key {key!r}")
-        result[key] = value
-    return result
-
-
 # Strict integers also reject true and 1.0, which compare equal to 1.
 Version = Annotated[int, Field(ge=1, le=1)]
 Text = Annotated[str, Field(pattern=re.compile(r"\S"))]
@@ -43,8 +33,8 @@ Text = Annotated[str, Field(pattern=re.compile(r"\S"))]
 class Voice(ManifestModel):
     """Load a voice once and use the same settings for a preview and a board.
 
-    For example, `Voice.read(ROOT / "voices/choir/voice.json")` reads a
-    preset from disk. The JSON field `engine` selects a processor type.
+    For example, `Voice.read(ROOT / "voices/choir/voice.json5")` reads a
+    preset from disk. The field `engine` selects a processor type.
     Python stores that short name in `voice.engine_tag` and turns the
     `parameters` object into `voice.engine`.
 
@@ -103,12 +93,10 @@ class Voice(ManifestModel):
     def read(path: Path) -> Voice:
         """Load a voice from its manifest and validate the directory name."""
         if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
-            raise ValueError("expected a regular voice.json file")
+            raise ValueError("expected a regular voice.json5 file")
         if path.stat().st_size > 16384:
             raise ValueError("manifest exceeds 16 KiB")
-        doc = json.loads(
-            path.read_text(encoding="utf-8"), object_pairs_hook=unique_object
-        )
+        doc = json5.loads(path.read_text(encoding="utf-8"), allow_duplicate_keys=False)
         voice = MANIFEST.validate_python(doc)
         if voice.id != path.parent.name or voice.id == "passthrough":
             raise ValueError("id must match the directory and cannot be passthrough")
@@ -132,7 +120,7 @@ class FixedEngineVoice(Voice):
 class MetallicVoice(FixedEngineVoice):
     """Use one metallic processor for the entire voice.
 
-    Start with `voices/foundry/voice.json`. Change `parameters.ringHz`
+    Start with `voices/foundry/voice.json5`. Change `parameters.ringHz`
     to adjust the buzz. See `MetallicEngine` for the two short echoes.
     """
 
@@ -143,7 +131,7 @@ class MetallicVoice(FixedEngineVoice):
 class SpectralVoice(Voice):
     """Use a vocoder to give a sound the shape of your words.
 
-    Compare `voices/choir/voice.json` with `voices/wraith/voice.json`.
+    Compare `voices/choir/voice.json5` with `voices/wraith/voice.json5`.
     The first shapes a chord and the second shapes noise. Both use the
     same `spectral` tag. See `SpectralEngine` for the settings.
     """
@@ -167,7 +155,7 @@ class PipelineVoice(Voice):
 class PitchShiftVoice(FixedEngineVoice):
     """Change the pitch of the whole voice.
 
-    Copy `voices/pitch-up/voice.json` and set `parameters.ratio`. The same
+    Copy `voices/pitch-up/voice.json5` and set `parameters.ratio`. The same
     processor handles upward and downward shifts.
     """
 
@@ -178,7 +166,7 @@ class PitchShiftVoice(FixedEngineVoice):
 class VocoderVoice(FixedEngineVoice):
     """Use the original vocoder on its own.
 
-    Start with `voices/vocoder/voice.json`. Change the note with
+    Start with `voices/vocoder/voice.json5`. Change the note with
     `parameters.carrierHz` or mix in noise with `parameters.noiseMix`.
     """
 
@@ -189,7 +177,7 @@ class VocoderVoice(FixedEngineVoice):
 class ChorusVoice(FixedEngineVoice):
     """Create a stereo voice from one microphone.
 
-    Start with `voices/chorus/voice.json`. Listen on two speakers or
+    Start with `voices/chorus/voice.json5`. Listen on two speakers or
     headphones to hear the delayed copies move in opposite directions.
     """
 
@@ -245,7 +233,7 @@ PASSTHROUGH = Voice.model_validate(
 def catalogue(directory: Path = ROOT / "voices") -> list[Voice]:
     """Load stock voices in directory order, without the passthrough image."""
     voices = []
-    for path in sorted(directory.glob("*/voice.json")):
+    for path in sorted(directory.glob("*/voice.json5")):
         try:
             voices.append(Voice.read(path))
         except ValueError as error:
@@ -297,7 +285,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--demos", action="store_true", help="generate effect demos")
     mode.add_argument(
-        "--schema", action="store_true", help="write JSON Schema for voice.json"
+        "--schema", action="store_true", help="write JSON Schema for voice.json5"
     )
     args = parser.parse_args()
     try:

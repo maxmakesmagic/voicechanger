@@ -10,10 +10,14 @@
     "attackMs": 2,
     "releaseMs": 22,
     "gateDbfs": -51,
+    // Shape noise with the sound of the last few syllables to make a whisper.
     "carrier": {
       "type": "noise"
     },
+    // After about 145 ms of quiet, replay the pattern of the last 0.74 seconds.
+    // The effect remembers the strength of each frequency band.
     "bands": "reply",
+    // Turn the whisper down as soon as you speak over it.
     "mix": {
       "type": "duck",
       "wet": 1.34,
