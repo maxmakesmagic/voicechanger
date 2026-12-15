@@ -25,6 +25,9 @@ provide the Teensy audio block API and CMSIS DSP functions.
 | [Chorus](../tests/test_chorus.cpp) | Delay interpolation and wraparound, impulse response, stereo modulation, clipping, bypass and allocation failure |
 | [Vocoder](../tests/test_vocoder.cpp) | Band isolation, envelope timing, input gate, deterministic carrier and noise, reset and audio block ownership |
 | [Voice controls](../tests/test_voice_control.cpp) | Switch debounce, bypass, mute and cancellation of delayed sounds |
+| [Speech analysis](../tests/test_speech_analysis.cpp) | Activity, pauses, stress, pitch estimates and reset |
+| [Voice effects](../tests/test_voice_effects.cpp) | Filters, oscillators and sounds that respond to speech |
+| [Voice pipeline](../tests/test_voice_pipeline.cpp) | Stage order, shared events, alignment with Choir, peak levels and bypass |
 | [Stock audio](../tests/test_stock_audio.cpp) | Ring modulation, chord frequencies, whisper and flutter, replies over noise, decay after music and claps, and dropouts |
 | [Stock voices](../tests/test_voices.py) | Manifest validation, preview audio and matching firmware for each board |
 | [Audio examples](../ci/check-audio-examples.py) | WAV format, duration, channels and sample differences from the committed files |

@@ -150,9 +150,13 @@ if(BUILD_TESTING)
     PROPERTIES
       TIMEOUT 60)
 
-  add_executable(voice_control_tests tests/test_voice_control.cpp)
-  voicechanger_configure_native_target(voice_control_tests stock)
-  add_test(NAME voice_control_tests COMMAND voice_control_tests)
+  foreach(test IN ITEMS voice_control speech_analysis voice_effects voice_pipeline)
+    add_executable(${test}_tests tests/test_${test}.cpp)
+    voicechanger_configure_native_target(${test}_tests stock)
+    add_test(NAME ${test}_tests COMMAND ${test}_tests)
+  endforeach()
+  target_include_directories(voice_pipeline_tests PRIVATE vocoder)
+  target_sources(voice_pipeline_tests PRIVATE tests/support/cmsis_fft_stub.cpp)
 
   if(VOICECHANGER_BUILD_AUDIO_RENDERER)
     add_executable(
