@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "machinist",
+  "name": "Machinist",
+  "revision": 1,
+  "engine": "pipeline",
+  "engineVersion": 1,
+  "description": "A motor follows your voice. Sparks crackle on stressed syllables and the motor winds down when you pause.",
+  "parameters": {
+    "layers": [
+      {
+        "gain": 0.82,
+        "stages": [{"effect": "dry"}]
+      },
+      {
+        "gain": 0.35,
+        "stages": [
+          {"effect": "ring_modulator", "frequencyHz": 74},
+          {"effect": "resonance", "delaySamples": 97, "feedback": 0.6}
+        ]
+      },
+      {
+        "gain": 0.3,
+        "stages": [{"effect": "servo", "minHz": 215, "maxHz": 1040}]
+      },
+      {
+        "gain": 0.16,
+        "stages": [{"effect": "spark", "durationMs": 32, "trigger": "speech.onset"}]
+      },
+      {
+        "gain": 0.27,
+        "stages": [{"effect": "shutdown", "durationMs": 170, "trigger": "speech.end"}]
+      }
+    ]
+  }
+}

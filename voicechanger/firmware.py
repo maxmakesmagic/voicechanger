@@ -19,15 +19,29 @@ def stage_sketch(sketch: Path, voice: Voice) -> None:
     shutil.copyfile(stock / "firmware/firmware.ino", sketch / "stock.ino")
     for header in ("VoiceControl.h", "StockVoice.h"):
         shutil.copyfile(stock / header, sketch / header)
-    if voice.engine in ("metallic", "passthrough"):
-        header = "Metallic.h" if voice.engine == "metallic" else "PassThrough.h"
-        shutil.copyfile(stock / header, sketch / header)
+    if voice.engine == "passthrough":
+        headers = ["PassThrough.h"]
+    elif voice.engine == "metallic":
+        headers = ["Metallic.h"]
+    elif voice.engine == "pipeline":
+        headers = [
+            "VoiceEffects.h",
+            "VoicePipeline.h",
+            "Metallic.h",
+            "SpectralVoices.h",
+        ]
+        shutil.copyfile(stock / "SpeechAnalysis.h", sketch / "SpeechAnalysis.h")
     else:
-        header = "SpectralVoices.h"
-        for file in (header, "VocoderProcessor.h"):
-            shutil.copyfile(ROOT / "vocoder" / file, sketch / file)
+        headers = ["SpectralVoices.h"]
+    for header in headers:
+        if header == "SpectralVoices.h":
+            for file in (header, "VocoderProcessor.h"):
+                shutil.copyfile(ROOT / "vocoder" / file, sketch / file)
+        else:
+            shutil.copyfile(stock / header, sketch / header)
+    includes = "".join(f'#include "{header}"\n' for header in headers)
     (sketch / "SelectedVoice.h").write_text(
-        f'#include "{header}"\n'
+        f"{includes}"
         f'constexpr char voiceName[] = "{voice.stem}";\n'
         f"auto engine = {voice.expression};\n",
         encoding="utf-8",

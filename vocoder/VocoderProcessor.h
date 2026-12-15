@@ -251,11 +251,11 @@ private:
   float window[FFT_SIZE];
   float modulatorHistory[FFT_SIZE];
   float carrierHistory[FFT_SIZE];
-  float fftTimeBuffer[FFT_SIZE];
-  float spectrum[FFT_SIZE];
+  float fftTimeBuffer[FFT_SIZE]{};
+  float spectrum[FFT_SIZE]{};
   float bandEnvelope[NUM_BANDS];
   float outputAccumulator[FFT_SIZE];
-  float outputFifo[OUT_FIFO_SIZE];
+  float outputFifo[OUT_FIFO_SIZE]{};
   unsigned int outputFifoHead;
   unsigned int outputFifoTail;
   unsigned int outputFifoCount;

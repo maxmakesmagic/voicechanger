@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from voicechanger import ROOT
 from voicechanger.catalogue import BOARDS, assemble, firmware
+from voicechanger.firmware import stage_sketch
 from voicechanger.presets import PASSTHROUGH, Voice, catalogue, host_header
 
 RENDERER = Path(
@@ -40,6 +41,20 @@ class VoiceTest(unittest.TestCase):
         header = host_header(catalogue(self.directory))
         self.assertIn('id == "example"', header)
         self.assertIn("90.0f", header)
+
+    def test_layered_voice(self) -> None:
+        """The board and preview must select the same ordered chain of stages."""
+        voice = Voice.read(ROOT / "voices/machinist/voice.json")
+        self.assertIn("voicechanger::VoicePipeline{", voice.expression)
+        self.assertLess(
+            voice.expression.index("RingMod{"), voice.expression.index("Resonance{")
+        )
+        self.assertIn(f"render({voice.expression});", host_header([voice]))
+        stage_sketch(self.directory, voice)
+        header = (self.directory / "SelectedVoice.h").read_text()
+        self.assertIn(f"auto engine = {voice.expression};", header)
+        for name in ("SpeechAnalysis.h", "VoicePipeline.h", "VoiceEffects.h"):
+            self.assertTrue((self.directory / name).is_file())
 
     def test_reject_invalid_manifests(self) -> None:
         """Reject malformed, unsupported and unstable presets."""

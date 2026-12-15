@@ -1,7 +1,8 @@
 # Stock voices
 
-A voice is a named set of settings for one audio processor. The same
-[manifest](../voices/foundry/voice.json) supplies the desktop preview and the firmware.
+A voice can use one processor or mix several [layers](#mix-a-layered-voice).
+The same [manifest](../voices/foundry/voice.json) supplies the desktop
+preview and the firmware.
 Each board image contains one voice. Passthrough is a separate recovery image.
 
 ## Try a voice on a computer
@@ -81,7 +82,7 @@ Version 1 accepts no external assets or executable code.
 | `id` | 1 to 48 lowercase ASCII letters, digits or hyphens, starting with a letter. The ID must match the directory. `passthrough` is reserved. |
 | `name`, `description` | Nonempty text |
 | `revision` | Integer from 1 to 65535 |
-| `engine` | `metallic`, `choir`, `wraith`, `swarm`, `haunting` or `oracle` |
+| `engine` | `metallic`, `choir`, `wraith`, `swarm`, `haunting`, `oracle` or `pipeline` |
 | `parameters` | The exact fields for the selected engine, as listed below |
 
 | Engine | Parameter | Range |
@@ -92,6 +93,60 @@ Version 1 accepts no external assets or executable code.
 | All five spectral engines | `attackMs` | 0 to 1000 ms |
 | All five spectral engines | `releaseMs` | 0 to 5000 ms |
 | All five spectral engines | `gateDbfs` | −96 to 0 dBFS |
+
+## Mix a layered voice
+
+[Machinist](../voices/machinist/voice.json) mixes the microphone with a
+metallic copy, a motor, sparks and a shutdown tone. Copy its manifest to
+start a new voice. Keep `engine` set to `pipeline`. To hear the motor alone,
+set the gain of every other layer to zero and rebuild the renderer.
+
+Each layer gets the same microphone input. Its stages run in order.
+For example, this layer passes the ring modulator output through a resonator
+before it adds the result to the mix at 35% gain.
+
+```json
+{
+  "gain": 0.35,
+  "stages": [
+    {"effect": "ring_modulator", "frequencyHz": 74},
+    {"effect": "resonance", "delaySamples": 97, "feedback": 0.6}
+  ]
+}
+```
+
+Set `parameters.layers` to an array of 1 to 6 layers. Each layer takes
+a `gain` from 0 to 2 and 1 to 4 `stages`. Keep at least one gain above
+zero and use at most 10 stages in total. The generator omits layers with zero
+gain after it validates their settings. You can place `ring_modulator`
+and `resonance` anywhere in a layer. All other stages must come first.
+
+| Effect | Required settings | Sound |
+|---|---|---|
+| `ring_modulator` | `frequencyHz` from 1 to 5000 | The input multiplied by a tone |
+| `resonance` | Integer `delaySamples` from 1 to 256 and `feedback` from −0.95 to 0.95 | A comb filter with a short echo |
+| `dry` | None | The original microphone signal |
+| `servo` | `minHz` and `maxHz` from 40 to 4000 in ascending order | A motor that speeds up as you speak louder |
+| `harmonic` | `ratio` from 0.25 to 4 | A tone that follows the detected pitch times the ratio |
+| `spark` | `durationMs` from 5 to 250 and `trigger` | A burst of crackle |
+| `shutdown` | `durationMs` from 10 to 1000 and `trigger` | A falling tone |
+
+For `trigger`, use `speech.start`, `speech.end` or `speech.onset`.
+`speech.onset` fires both at the start of a phrase and on sudden increases in
+volume. Two loud blocks start a phrase. About 150 ms of quiet ends it.
+Loud background sounds can also trigger these events. Each burst
+finishes before it accepts another trigger.
+
+You can also use any of the six original engines as the first stage.
+Set `effect` to the engine name and put its parameters beside `effect`.
+Use at most one spectral engine across all layers. The mixer delays the
+other layers to match Choir, Wraith or Swarm. Haunting and Oracle already
+pass through live speech. A limiter rounds off peaks in the final mix.
+
+The [generator](../voicechanger/pipeline.py) turns the manifest into C++
+at build time. The board stores one fixed pipeline. Each block shares one
+set of speech measurements across the stages that use them. Only
+`harmonic` needs the pitch tracker.
 
 ## Controls and hardware tests
 

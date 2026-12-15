@@ -174,7 +174,7 @@ if(BUILD_TESTING)
       COMMAND
         ${CMAKE_COMMAND} -E env
         "VOICECHANGER_RENDERER=$<TARGET_FILE:audio_example_renderer>"
-        ${Python3_EXECUTABLE} -m unittest tests.test_voices
+        ${Python3_EXECUTABLE} -m unittest tests.test_voices tests.test_pipeline
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     set_tests_properties(stock_voices PROPERTIES TIMEOUT 180)
 

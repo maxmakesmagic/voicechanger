@@ -40,6 +40,11 @@
       "RAM1": 75872,
       "RAM2": 18656
     },
+    "stock-pipeline": {
+      "FLASH": 76796,
+      "RAM1": 77024,
+      "RAM2": 18656
+    },
     "stock-swarm": {
       "FLASH": 91132,
       "RAM1": 111872,
@@ -90,6 +95,11 @@
     "stock-passthrough": {
       "FLASH": 74748,
       "RAM1": 75904,
+      "RAM2": 18656
+    },
+    "stock-pipeline": {
+      "FLASH": 77820,
+      "RAM1": 77056,
       "RAM2": 18656
     },
     "stock-swarm": {
