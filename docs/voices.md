@@ -322,8 +322,9 @@ set of speech measurements across the stages that use them. Only
 
 ## Controls and hardware tests
 
-The [firmware template](../src/firmware.ino) sets the mic gain, switch pin
-and off mode. The default latching switch connects pin 2 to ground. Leave
+The [firmware template](../src/firmware.ino) sets the microphone gain to
+30 dB. It also sets the switch pin and off mode.
+The default latching switch connects pin 2 to ground. Leave
 it open for the effect. The switch must be stable for 20 ms. Bypass passes
 the live mic through. For silence instead, set `offMode` to
 `voicechanger::OffMode::Mute` and rebuild. Both modes fade over two audio

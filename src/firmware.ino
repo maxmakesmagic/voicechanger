@@ -6,7 +6,7 @@
 
 constexpr unsigned int switchPin = 2;
 constexpr auto offMode = voicechanger::OffMode::Bypass;
-constexpr voicechanger::AudioShieldMicrophoneConfig microphone = {40U, 0.5f};
+constexpr voicechanger::AudioShieldMicrophoneConfig microphone = {30U, 0.5f};
 
 AudioInputI2S audioInput;
 voicechanger::VoiceStream<decltype(engine)> effect(engine, offMode);
