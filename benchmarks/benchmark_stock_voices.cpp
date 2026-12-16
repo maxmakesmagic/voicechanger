@@ -1,3 +1,4 @@
+#include "MicrophoneGate.h"
 #include "VoiceStream.h"
 #include "VoicePresets.h"
 #include "DemoPresets.h"
@@ -164,8 +165,12 @@ int main(int argc, char **argv)
               << "| Voice | Mean | Odd mean | Even mean | p99 | Worst median | Max | Misses |\n"
               << "|---|---:|---:|---:|---:|---:|---:|---:|\n";
     for (const auto &id : ids) {
-      const auto run = [&](auto engine) { benchmark(id, engine, input); };
-      if (!(demos ? renderDemo(id, run) : renderVoice(id, run))) {
+      const auto runDemo = [&](auto engine) { benchmark(id, engine, input); };
+      const auto runVoice = [&](auto engine) {
+        voicechanger::MicrophoneVoice voice{engine};
+        benchmark(id, voice, input);
+      };
+      if (!(demos ? renderDemo(id, runDemo) : renderVoice(id, runVoice))) {
         throw std::invalid_argument("unknown ID: " + id);
       }
     }
