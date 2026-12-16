@@ -330,6 +330,20 @@ the live mic through. For silence instead, set `offMode` to
 `voicechanger::OffMode::Mute` and rebuild. Both modes fade over two audio
 blocks and discard pending replies and held notes.
 
+When the effect is on, a [noise gate](../src/MicrophoneGate.h) turns
+the microphone down by 18 dB between phrases. The gate runs before the
+voice so echoes and replies can finish. Bypass and the passthrough
+image still pass the original signal through. Desktop and browser
+previews omit the gate.
+
+The gate measures the average power of each block after a 90 Hz
+high-pass filter. Only the detector uses the filter, so the voice keeps
+its bass. At −48 dBFS the gate opens over 3 ms. If the level stays
+below −52 dBFS for about 120 ms, the gain falls over 80 ms.
+Loud background sounds can still open the gate. Try a few words
+that start with a quiet “s” or “f” after a pause. Listen for any
+missing sounds at the start of each word.
+
 Follow the [wiring and installation guide](install.html).
 Record the following results for each board and voice.
 

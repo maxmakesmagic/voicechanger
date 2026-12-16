@@ -170,7 +170,8 @@ class VoiceTest(unittest.TestCase):
         self.assertIn(f"render({voice.expression});", host_header([voice]))
         stage_sketch(self.directory, voice)
         header = (self.directory / "SelectedVoice.h").read_text()
-        self.assertIn(f"auto engine = {voice.expression};", header)
+        self.assertIn(f"auto voice = {voice.expression};", header)
+        self.assertIn("voicechanger::MicrophoneVoice engine{voice};", header)
         for name in ("SpeechAnalysis.h", "VoicePipeline.h", "VoiceEffects.h"):
             self.assertTrue((self.directory / name).is_file())
         self.assertNotIn("SpectralVoices.h", header)
@@ -179,12 +180,12 @@ class VoiceTest(unittest.TestCase):
     def test_firmware_files(self) -> None:
         """Only copy the headers that the selected engine needs."""
         common = {"VoiceControl.h", "VoiceStream.h", "SelectedVoice.h"}
-        spectral = {"SpectralVoices.h", "VocoderProcessor.h"}
+        spectral = {"SpectralVoices.h", "VocoderProcessor.h", "MicrophoneGate.h"}
         for voice, headers, budget in [
             (PASSTHROUGH, {"PassThrough.h"}, "passthrough"),
             (
                 Voice.read(ROOT / "voices/foundry/voice.json5"),
-                {"Metallic.h"},
+                {"Metallic.h", "MicrophoneGate.h"},
                 "engine:metallic",
             ),
             (Voice.read(ROOT / "voices/choir/voice.json5"), spectral, "choir"),

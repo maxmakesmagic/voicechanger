@@ -27,6 +27,7 @@ provide the Teensy audio block API and CMSIS DSP functions.
 | [Chorus](../tests/test_chorus.cpp) | Delay interpolation and wraparound, impulse response, stereo modulation, clipping, bypass and allocation failure |
 | [Vocoder](../tests/test_vocoder.cpp) | Band isolation, envelope timing, input gate, deterministic carrier and noise, reset and audio block ownership |
 | [Voice controls](../tests/test_voice_control.cpp) | Switch debounce, bypass, mute and cancellation of delayed sounds |
+| [Microphone gate](../tests/test_microphone_gate.cpp) | Hum rejection, gain changes, switch reset and stereo fallback |
 | [Speech analysis](../tests/test_speech_analysis.cpp) | Activity, pauses, stress, pitch estimates and reset |
 | [Voice effects](../tests/test_voice_effects.cpp) | Filters, oscillators and sounds that respond to speech |
 | [Voice pipeline](../tests/test_voice_pipeline.cpp) | Stage order, shared events, alignment with a spectral layer, peak levels and bypass |
@@ -136,8 +137,9 @@ Each block of 128 samples takes 2.90 ms to play at 44.1 kHz. If the
 processor takes longer to fill the next block, the listener can hear a
 gap. The benchmark counts each block over that deadline as a miss.
 
-The benchmark uses the same generated voices as the renderer. To time
-one or more voices, append their IDs after the WAV path. Use a nonempty
+The benchmark runs each generated voice with the firmware microphone
+gate. The individual effect demos omit the gate. To time one or more
+voices, append their IDs after the WAV path. Use a nonempty
 mono 44.1 kHz PCM16 file. The benchmark adds two seconds of silence for
 replies. It plays one warm-up pass and times five more. Every output
 sample on each channel must match the warm-up.

@@ -2,26 +2,26 @@
   "teensy:avr:teensy40:usb=serialmidiaudio,speed=600,opt=o2std,keys=en-us": {
     "choir": {
       "FLASH": 96252,
-      "RAM1": 146464,
+      "RAM1": 146496,
       "RAM2": 24416
     },
     "engine:chorus": {
-      "FLASH": 80892,
-      "RAM1": 82816,
+      "FLASH": 82940,
+      "RAM1": 82848,
       "RAM2": 24416
     },
     "haunting": {
-      "FLASH": 95228,
+      "FLASH": 96252,
       "RAM1": 149024,
       "RAM2": 24416
     },
     "engine:metallic": {
-      "FLASH": 78844,
-      "RAM1": 77664,
+      "FLASH": 79868,
+      "RAM1": 77696,
       "RAM2": 24416
     },
     "oracle": {
-      "FLASH": 96252,
+      "FLASH": 97276,
       "RAM1": 146560,
       "RAM2": 24416
     },
@@ -32,17 +32,17 @@
     },
     "engine:pitch_shift": {
       "FLASH": 98300,
-      "RAM1": 152480,
+      "RAM1": 152512,
       "RAM2": 24416
     },
     "stormtrooper": {
-      "FLASH": 78844,
+      "FLASH": 79868,
       "RAM1": 76864,
       "RAM2": 24416
     },
     "swarm": {
       "FLASH": 96252,
-      "RAM1": 146464,
+      "RAM1": 146496,
       "RAM2": 24416
     },
     "engine:vocoder": {
@@ -51,8 +51,8 @@
       "RAM2": 24416
     },
     "wraith": {
-      "FLASH": 95228,
-      "RAM1": 146432,
+      "FLASH": 96252,
+      "RAM1": 146464,
       "RAM2": 24416
     }
   },
@@ -63,13 +63,13 @@
       "RAM2": 24416
     },
     "engine:chorus": {
-      "FLASH": 83964,
+      "FLASH": 84988,
       "RAM1": 83872,
       "RAM2": 24416
     },
     "haunting": {
       "FLASH": 97276,
-      "RAM1": 149024,
+      "RAM1": 149056,
       "RAM2": 24416
     },
     "engine:metallic": {
@@ -78,8 +78,8 @@
       "RAM2": 24416
     },
     "oracle": {
-      "FLASH": 97276,
-      "RAM1": 146560,
+      "FLASH": 98300,
+      "RAM1": 146592,
       "RAM2": 24416
     },
     "passthrough": {
@@ -93,22 +93,22 @@
       "RAM2": 24416
     },
     "stormtrooper": {
-      "FLASH": 80892,
-      "RAM1": 77888,
+      "FLASH": 81916,
+      "RAM1": 77920,
       "RAM2": 24416
     },
     "swarm": {
       "FLASH": 97276,
-      "RAM1": 146496,
+      "RAM1": 146528,
       "RAM2": 24416
     },
     "engine:vocoder": {
-      "FLASH": 98300,
-      "RAM1": 146432,
+      "FLASH": 99324,
+      "RAM1": 146464,
       "RAM2": 24416
     },
     "wraith": {
-      "FLASH": 96252,
+      "FLASH": 97276,
       "RAM1": 146464,
       "RAM2": 24416
     }

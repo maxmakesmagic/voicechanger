@@ -19,14 +19,20 @@ def stage_sketch(sketch: Path, voice: Voice) -> None:
     for header in ("VoiceControl.h", "VoiceStream.h"):
         shutil.copyfile(SRC / header, sketch / header)
     sources = sorted(voice.engine.sources())
+    if voice.id == PASSTHROUGH.id:
+        engine = f"auto engine = {voice.expression};\n"
+    else:
+        sources.append(SRC / "MicrophoneGate.h")
+        engine = (
+            f"auto voice = {voice.expression};\n"
+            "voicechanger::MicrophoneVoice engine{voice};\n"
+        )
     for path in sources:
         shutil.copyfile(path, sketch / path.name)
     headers = (path for path in sources if path.suffix == ".h")
     includes = "".join(f'#include "{header.name}"\n' for header in headers)
     (sketch / "SelectedVoice.h").write_text(
-        f"{includes}"
-        f'constexpr char voiceName[] = "{voice.stem}";\n'
-        f"auto engine = {voice.expression};\n",
+        f'{includes}constexpr char voiceName[] = "{voice.stem}";\n{engine}',
         encoding="utf-8",
     )
 

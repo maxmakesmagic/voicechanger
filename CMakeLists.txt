@@ -165,8 +165,9 @@ if(BUILD_TESTING)
     PROPERTIES
       TIMEOUT 60)
 
-  foreach(test IN ITEMS voice_control speech_analysis voice_effects voice_pipeline
-                        tone_effects delay_effects pitch_effects spectral_effects)
+  foreach(test IN ITEMS voice_control microphone_gate speech_analysis
+                        voice_effects voice_pipeline tone_effects
+                        delay_effects pitch_effects spectral_effects)
     add_executable(${test}_tests tests/test_${test}.cpp)
     voicechanger_configure_native_target(${test}_tests)
     add_test(NAME ${test}_tests COMMAND ${test}_tests)
