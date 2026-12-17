@@ -10,7 +10,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from . import ROOT
-from .presets import Voice
+from .presets import Voice, generate_tables
 
 
 def _zig(compiler: str, *args: str | Path) -> None:
@@ -56,6 +56,7 @@ def build_wasm(voices: list[Voice], output: Path) -> None:
     source = templates.get_template("voices.cpp").render(voices=voices, headers=headers)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
+        generate_tables(voices, work)
         entry = work / "voices.cpp"
         entry.write_text(source, encoding="utf-8")
         # Compile with the C++ headers, then link only the C runtime. No
@@ -72,6 +73,7 @@ def build_wasm(voices: list[Voice], output: Path) -> None:
                 "-fno-threadsafe-statics",
                 "-fno-math-errno",
                 "-ffp-contract=off",
+                f"-I{work}",
                 "-Itests/support",
                 "-Isrc",
                 "-Itools",

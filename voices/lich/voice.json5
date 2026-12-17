@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "lich",
+  "name": "Lich",
+  "revision": 1,
+  "engine": "preverb",
+  "engineVersion": 1,
+  "description": "A stereo swell rises before each word. Two lower voices follow your speech. The main voice arrives about 675 ms late.",
+  "parameters": {
+    // Mix in a copy 13 semitones below the original.
+    "bassGain": 0.45,
+    // Send some unprocessed speech to the room along with the layered voice.
+    "drySend": 0.23,
+    "outputGain": 0.9
+  }
+}

@@ -9,12 +9,13 @@ import sys
 from pathlib import Path
 
 from . import ROOT, SRC
-from .presets import PASSTHROUGH, Voice, catalogue
+from .presets import PASSTHROUGH, Voice, catalogue, generate_tables
 
 
 def stage_sketch(sketch: Path, voice: Voice) -> None:
     """Prepare an Arduino sketch that selects one voice at compile time."""
     sketch.mkdir(parents=True, exist_ok=True)
+    generate_tables([voice], sketch)
     shutil.copyfile(SRC / "firmware.ino", sketch / f"{sketch.name}.ino")
     for header in ("VoiceControl.h", "VoiceStream.h"):
         shutil.copyfile(SRC / header, sketch / header)

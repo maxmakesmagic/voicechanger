@@ -25,6 +25,7 @@ provide the Teensy audio block API and CMSIS DSP functions.
 | [Common library](../tests/test_common.cpp) | PCM16 conversion limits, nonfinite inputs, Audio Shield setup, timing and order of usage reports |
 | [Pitch shifter](../tests/test_pitch_shift.cpp) | FFT packing and scaling, interpolation, latency, unity gain above 60 dB signal-to-noise ratio, pitch accuracy, alias suppression and reset |
 | [Chorus](../tests/test_chorus.cpp) | Delay interpolation and wraparound, impulse response, stereo modulation, clipping, bypass and allocation failure |
+| [Preverb](../tests/test_preverb.cpp) | Stereo convolution, timing of the swell and main voice, decay, reset and recovery after a missing audio block |
 | [Vocoder](../tests/test_vocoder.cpp) | Band isolation, envelope timing, input gate, deterministic carrier and noise, reset and audio block ownership |
 | [Voice controls](../tests/test_voice_control.cpp) | Switch debounce, bypass, mute and cancellation of delayed sounds |
 | [Microphone gate](../tests/test_microphone_gate.cpp) | Hum rejection, gain changes, switch reset and stereo fallback |
@@ -66,6 +67,10 @@ uv selects a compatible Python and installs the dependencies from
 - [`voicechanger.presets`](../voicechanger/presets.py) validates the manifests
   and generates `VoicePresets.h` for the renderer. It generates
   `DemoPresets.h` separately from [single-stage examples](../voicechanger/demos.json).
+- For builds that include Lich, uv runs the [filter generator](../tools/preverb_tables.py)
+  in a separate Python 3.12 environment with NumPy and SciPy. It writes
+  `PreverbTables.h` in the build directory. The board reads these filters
+  from flash at startup.
 - [`voicechanger.firmware`](../voicechanger/firmware.py) compiles the selected
   presets and records each image's checksum and memory use.
 - [`voicechanger.catalogue`](../voicechanger/catalogue.py) pairs the previews

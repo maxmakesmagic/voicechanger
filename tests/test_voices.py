@@ -73,6 +73,21 @@ class VoiceTest(unittest.TestCase):
         self.assertIn("spectral::SmoothBass", choir.expression)
         self.assertIn("spectral::AlignedMix", choir.expression)
 
+    def test_preverb_settings(self) -> None:
+        """Keep the levels in range and use one microphone gate on the board."""
+        doc = manifest("lich")
+        voice = MANIFEST.validate_python(doc)
+        stage_sketch(self.directory, voice)
+        header = (self.directory / "SelectedVoice.h").read_text()
+        self.assertIn(f"auto voice = {voice.expression};", header)
+        self.assertIn("voicechanger::MicrophoneVoice engine{voice};", header)
+        self.assertTrue((self.directory / "PreverbTables.h").is_file())
+        for name, value in (("bassGain", -1), ("drySend", 1.1), ("outputGain", 0)):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                MANIFEST.validate_python(
+                    doc | {"parameters": doc["parameters"] | {name: value}}
+                )
+
     def test_spectral_recipe(self) -> None:
         """Combine independent choices without registering a new voice in code."""
         doc = manifest("choir")
@@ -202,7 +217,14 @@ class VoiceTest(unittest.TestCase):
 
     def test_distinct_budgets(self) -> None:
         """Prevent a pipeline ID from selecting a shared engine budget."""
-        for preset in ("foundry", "pitch-up", "pitch-down", "vocoder", "chorus"):
+        for preset in (
+            "foundry",
+            "pitch-up",
+            "pitch-down",
+            "vocoder",
+            "chorus",
+            "lich",
+        ):
             voice = Voice.read(ROOT / "voices" / preset / "voice.json5")
             self.assertEqual(voice.size_budget, f"engine:{voice.engine_tag}")
             self.doc.update(
@@ -461,9 +483,9 @@ class VoiceTest(unittest.TestCase):
             self.assertIn(f'href="{voice["preview"]}"', html)
             self.assertEqual({i["board"] for i in voice["images"]}, set(BOARDS))
             with wave.open(str(site / voice["preview"])) as preview:
-                stereo = voice["engine"] == "chorus" or voice["parameters"].get(
-                    "chorus"
-                )
+                stereo = voice["engine"] in ("chorus", "preverb") or voice[
+                    "parameters"
+                ].get("chorus")
                 self.assertEqual(preview.getnchannels(), 2 if stereo else 1)
                 self.assertEqual(preview.getframerate(), 44100)
                 self.assertEqual(preview.getsampwidth(), 2)

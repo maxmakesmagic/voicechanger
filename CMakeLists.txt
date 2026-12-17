@@ -81,7 +81,7 @@ if(VOICECHANGER_BUILD_AUDIO_RENDERER)
     COMMAND ${uv_run} -m voicechanger.presets ${preset_header}
     COMMAND ${uv_run} -m voicechanger.presets --demos ${demo_header}
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    BYPRODUCTS ${preset_header} ${demo_header}
+    BYPRODUCTS ${preset_header} ${demo_header} "${CMAKE_CURRENT_BINARY_DIR}/PreverbTables.h"
     VERBATIM)
   add_library(voice_processors STATIC
     src/PitchShiftFFT.cpp
@@ -178,6 +178,10 @@ if(BUILD_TESTING)
   target_sources(voice_pipeline_tests PRIVATE tests/support/cmsis_fft_stub.cpp)
 
   if(VOICECHANGER_BUILD_AUDIO_RENDERER)
+    voicechanger_generated_target(preverb_tests tests/test_preverb.cpp)
+    add_test(NAME preverb_tests COMMAND preverb_tests)
+    set_tests_properties(preverb_tests PROPERTIES TIMEOUT 60)
+
     voicechanger_generated_target(stock_audio_tests tests/test_stock_audio.cpp)
     add_test(NAME stock_audio_tests COMMAND stock_audio_tests)
     set_tests_properties(stock_audio_tests PROPERTIES TIMEOUT 180)

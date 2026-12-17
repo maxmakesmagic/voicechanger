@@ -35,6 +35,11 @@
       "RAM1": 152512,
       "RAM2": 24416
     },
+    "engine:preverb": {
+      "FLASH": 334844,
+      "RAM1": 484864,
+      "RAM2": 497504
+    },
     "stormtrooper": {
       "FLASH": 79868,
       "RAM1": 76864,
@@ -91,6 +96,11 @@
       "FLASH": 99324,
       "RAM1": 152512,
       "RAM2": 24416
+    },
+    "engine:preverb": {
+      "FLASH": 335868,
+      "RAM1": 484896,
+      "RAM2": 497504
     },
     "stormtrooper": {
       "FLASH": 81916,
