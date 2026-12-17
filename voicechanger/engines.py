@@ -250,3 +250,38 @@ class ChorusEngine(Engine):
         """Set the center delay, sweep depth, speed and mix."""
         values = arguments(self.delay_ms, self.depth_ms, self.rate_hz, self.wet)
         return f"voicechanger::StereoChorus{values}"
+
+
+class PreverbEngine(Engine):
+    """Let the stereo reverb rise for 600 ms before the main voice arrives.
+
+    The main voice combines speech, two pitch shifts, an octave below
+    the speaker and short grains of sound. Set `bassGain` to control the
+    lowest pitch shift. The room gets a blend of this mix and the original
+    speech. Set `drySend` to 0 for the mix alone or 1 for speech alone.
+    `outputGain` sets the level of both channels before the limiter.
+    """
+
+    bass_gain: Number = Field(ge=0, le=1)
+    dry_send: Number = Field(ge=0, le=1)
+    output_gain: Number = Field(gt=0, le=1)
+
+    def sources(self) -> set[Path]:
+        """Include both pitch shifters and the stereo room."""
+        return {
+            SRC / "Preverb.h",
+            SRC / "PreverbLayers.h",
+            SRC / "PartitionedFilter.h",
+            SRC / "DelayEffects.h",
+            SRC / "SpeechAnalysis.h",
+            SRC / "ToneEffects.h",
+            SRC / "VoiceEffects.h",
+            SRC / "VoicePipeline.h",
+            SRC / "PitchShiftFFT.h",
+            SRC / "PitchShiftFFT.cpp",
+        }
+
+    def initializer(self) -> str:
+        """Set the bass level, room input and output gain."""
+        values = arguments(self.bass_gain, self.dry_send, self.output_gain)
+        return f"voicechanger::Preverb{values}"

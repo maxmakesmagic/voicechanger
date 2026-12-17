@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Literal, Union
@@ -19,6 +20,7 @@ from .engines import (
     Engine,
     MetallicEngine,
     PitchShiftEngine,
+    PreverbEngine,
     SpectralEngine,
     VocoderEngine,
 )
@@ -163,6 +165,13 @@ class PitchShiftVoice(FixedEngineVoice):
     engine: PitchShiftEngine = Field(alias="parameters")
 
 
+class PreverbVoice(FixedEngineVoice):
+    """Use the layered voice and stereo room from `voices/lich/voice.json5`."""
+
+    engine_tag: Literal["preverb"] = Field(alias="engine")
+    engine: PreverbEngine = Field(alias="parameters")
+
+
 class VocoderVoice(FixedEngineVoice):
     """Use the original vocoder on its own.
 
@@ -191,6 +200,7 @@ Manifest = Annotated[
         SpectralVoice,
         PipelineVoice,
         PitchShiftVoice,
+        PreverbVoice,
         VocoderVoice,
         ChorusVoice,
     ],
@@ -241,6 +251,22 @@ def catalogue(directory: Path = ROOT / "voices") -> list[Voice]:
     if not voices:
         raise ValueError(f"no voices in {directory}")
     return voices
+
+
+def generate_tables(voices: Sequence[Voice], directory: Path) -> None:
+    """Generate the shared filter tables only for builds that use preverb."""
+    if any(isinstance(voice.engine, PreverbEngine) for voice in voices):
+        subprocess.run(
+            [
+                "uv",
+                "run",
+                "--no-project",
+                "--script",
+                ROOT / "tools/preverb_tables.py",
+                directory / "PreverbTables.h",
+            ],
+            check=True,
+        )
 
 
 def host_header(voices: Sequence[Voice | Demo], *, demo: bool = False) -> str:
@@ -294,8 +320,10 @@ if __name__ == "__main__":
         elif args.demos:
             text = host_header(demos(), demo=True)
         else:
-            text = host_header(catalogue())
+            voices = catalogue()
+            generate_tables(voices, args.output.parent)
+            text = host_header(voices)
         if not args.output.exists() or args.output.read_text() != text:
             args.output.write_text(text, encoding="utf-8")
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.error(str(error))

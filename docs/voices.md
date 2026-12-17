@@ -80,7 +80,7 @@ and renderer. `voices.json` lists the versions and measured memory use.
 
 CI measures flash, RAM1 and RAM2 for each voice on each board.
 In [the budget file](../ci/arduino-size-budgets.json), pitch shift,
-metallic, chorus and vocoder presets share a limit per engine. For
+metallic, chorus, preverb and vocoder presets share a limit per engine. For
 example, both pitch presets use `engine:pitch_shift`. Spectral voices
 and pipelines can select different processors. Add a limit under each
 new voice ID for those engines on both boards. Review size increases
@@ -126,7 +126,7 @@ Version 1 accepts no external assets or executable code.
 | `id` | 1 to 48 lowercase ASCII letters, digits or hyphens, starting with a letter. The ID must match the directory. `passthrough` is reserved. |
 | `name`, `description` | Nonempty text |
 | `revision` | Integer from 1 to 65535 |
-| `engine` | `metallic`, `spectral`, `pitch_shift`, `vocoder`, `chorus` or `pipeline` |
+| `engine` | `metallic`, `spectral`, `pitch_shift`, `vocoder`, `chorus`, `preverb` or `pipeline` |
 | `parameters` | The exact fields for the selected engine, as listed below |
 
 | Engine | Parameter | Range |
@@ -156,6 +156,25 @@ the generated firmware. Each engine takes one microphone input.
   must fit between 1 and 2045 samples at 44.1 kHz. Set `rateHz` from
   0 to 5 sweeps per second and `wet` from 0 for the original voice
   to 1 for the delayed copies.
+
+## Lich and stereo preverb
+
+[Lich](../voices/lich/voice.json5) blends speech with two copies that
+sound 3 and 13 semitones lower. The `preverb` engine delays the main
+voice so the stereo reverb can rise for 600 ms before the words arrive.
+The first reflections start about 75 ms after you speak. The main voice
+arrives about 675 ms after you speak. The preview keeps both delays.
+
+- Set `bassGain` from 0 to 1 to control the lower of the two copies.
+- Set `drySend` from 0 to 1 to choose what the room hears. At 0 it hears
+  the layered voice. At 1 it hears the original speech.
+- Set `outputGain` above 0 and up to 1 to control both channels before
+  the limiter.
+
+The two pitch shifters take turns running their Fourier transforms on
+alternate audio blocks. The engine processes speech at 44,100 Hz and
+the room at 11,025 Hz. This lets both Teensy models run the effect
+with their built-in memory.
 
 ## Make a spectral voice
 
