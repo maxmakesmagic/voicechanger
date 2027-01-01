@@ -41,10 +41,13 @@ build/audio_example_renderer demo formant-shift docs/audio/source.wav build/form
 The input must be a nonempty mono 44.1 kHz PCM16 WAV. The four original
 effects keep the length of the input. The pitch shifter trims its initial
 896 samples of delay. Other voices add at least two seconds of quiet input
-so delayed replies and sustained notes can finish. The renderer waits for 100 ms of silence and stops with an error if the effect
-still plays after a minute. For a short comparison, record a phrase followed
-by a pause. The catalogue uses the same [CC0 recording](audio/README.md)
-for each voice and preserves the output level.
+so delayed replies and sustained notes can finish. The renderer waits for
+100 ms of silence and stops with an error if the effect still plays after
+a minute.
+
+For a short comparison, record a phrase followed by a pause. The catalogue
+uses the same [20-second Aetherdrift clip](audio/README.md) for every voice
+and preserves each preset's output level.
 
 ## Build firmware and the site
 
@@ -140,8 +143,9 @@ Version 1 accepts no external assets or executable code.
 
 ## Use the original effects
 
-The four [original recordings](audio/README.md) use the same manifests as
-the generated firmware. Each engine takes one microphone input.
+The four [processed examples](audio/README.md#processed-examples) use the
+same manifests as the generated firmware. Each engine takes one microphone
+input.
 
 - `pitch_shift` changes pitch without changing how fast you speak. Set
   `ratio` to a positive number. [Pitch up](../voices/pitch-up/voice.json5)
