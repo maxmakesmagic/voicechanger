@@ -1,38 +1,18 @@
 # Audio example provenance
 
-The five WAV files in this directory use the same 17.84-second, mono voice
-recording as their source. They are lossless 16-bit PCM at 44.1 kHz so codec
-artifacts do not obscure the DSP comparison.
+All five WAV files use the same [20-second voice recording](source.wav?raw=1).
+They contain uncompressed 16-bit PCM audio at 44.1 kHz.
 
 ## Source recording
 
-- Recording: [Mark Cousins introducing himself][source-page]
-- Speaker: Mark Cousins
-- Recorder/uploader: Vera de Kok, Wikimedia Commons user `1Veertje`
-- Recorded: 1 February 2017
-- License: [Creative Commons CC0 1.0 Universal][cc0]
-- Upstream format: 48 kHz, mono, 16-bit FLAC
-- Upstream SHA-256:
-  `07d1ef5e49c7cf6c96d6428e4e7c449c998080c8cf5f43811f13378e55e075cf`
+Max ([@maxmakesmagic](https://github.com/maxmakesmagic)) recorded the narration
+for the Aetherdrift edition of *Weird Things You Can Do in Magic: The Gathering*.
+The mono clip combines the two opening takes with the voiceover about
+Radiant Lotus.
 
-The copyright holder dedicated the recording to the public domain worldwide.
-Attribution is retained here for provenance even though CC0 does not require
-it.
-
-The checked-in `source.wav` was resampled and given 250 ms of silence at each
-end with FFmpeg 6.1.1:
-
-```sh
-curl -fL \
-  -o /tmp/voicechanger-upstream.flac \
-  'https://commons.wikimedia.org/wiki/Special:Redirect/file/Mark_Cousins_-_voice_en_20170201.flac'
-
-ffmpeg -y -i /tmp/voicechanger-upstream.flac \
-  -af 'adelay=250,apad=pad_dur=0.25' \
-  -ar 44100 -ac 1 -c:a pcm_s16le \
-  -map_metadata -1 -fflags +bitexact -flags:a +bitexact \
-  docs/audio/source.wav
-```
+Each take uses a fixed gain to match the loudness of the other takes.
+The cuts use 10 ms fades during pauses. The clip keeps the original speed
+and contains no music.
 
 ## Processed examples
 
@@ -73,6 +53,3 @@ tools/render-audio-examples.sh build/audio_example_renderer
 CI regenerates the examples and checks their format, duration, channels, and
 PCM samples against the committed files. A substantive DSP change therefore
 requires intentionally rerendering these artifacts.
-
-[source-page]: https://commons.wikimedia.org/wiki/File:Mark_Cousins_-_voice_en_20170201.ogg
-[cc0]: https://creativecommons.org/publicdomain/zero/1.0/
