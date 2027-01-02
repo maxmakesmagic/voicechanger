@@ -1,5 +1,10 @@
 {
   "teensy:avr:teensy40:usb=serialmidiaudio,speed=600,opt=o2std,keys=en-us": {
+    "british-robots": {
+      "FLASH": 78844,
+      "RAM1": 76800,
+      "RAM2": 24416
+    },
     "choir": {
       "FLASH": 96252,
       "RAM1": 146496,
@@ -62,6 +67,11 @@
     }
   },
   "teensy:avr:teensy41:usb=serialmidiaudio,speed=600,opt=o2std,keys=en-us": {
+    "british-robots": {
+      "FLASH": 80892,
+      "RAM1": 77824,
+      "RAM2": 24416
+    },
     "choir": {
       "FLASH": 97276,
       "RAM1": 146496,
