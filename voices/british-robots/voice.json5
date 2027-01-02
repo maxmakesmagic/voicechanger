@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "british-robots",
+  "name": "British Robots",
+  "revision": 1,
+  "engine": "pipeline",
+  "engineVersion": 1,
+  "description": "A rattling metal voice with sharp consonants. Punch each syllable and stretch the last vowel.",
+  "parameters": {
+    "layers": [
+      {
+        // Give the voice some grit, then multiply it by a 30 Hz tone.
+        "gain": 0.415,
+        "stages": [
+          {"effect": "band_pass", "lowHz": 160, "highHz": 5900},
+          {"effect": "soft_clip", "drive": 7},
+          {"effect": "ring_modulator", "frequencyHz": 30}
+        ]
+      },
+      {
+        // Let the high frequencies through without the buzz so words stay clear.
+        "gain": 0.67,
+        "stages": [
+          {"effect": "band_pass", "lowHz": 1700, "highHz": 7300}
+        ]
+      }
+    ]
+  }
+}
